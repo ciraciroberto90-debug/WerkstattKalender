@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vorlage: Reiter Tickets im Cockpit</title>
+<!--
+  VORLAGE zum Durchklicken (Roberto 30.11.: „Erst Vorlage zeigen“) für drei Vorschläge
+  zum Reiter Tickets:
+    (1) zwei Blöcke statt einer Liste - „Neu - zu verteilen“ oben, „In Arbeit“ nach Person,
+        je Zeile das Alter, Liegengebliebenes markiert
+    (2) To-do abgehakt -> das Ticket schließt sich selbst
+    (4) Fehl- und Probemeldungen verwerfen (nur Verwalter)
+  Die Seite ist eine einzelne Datei mit Beispieldaten: Sie spricht mit keinem Server,
+  speichert nichts und lädt nichts nach. Sie zeigt nur, wie es aussehen und sich
+  anfühlen würde - gebaut wird erst nach Robertos Ja.
+-->
+<style>
+  :root { --blau: #1E2761; --orange: #C97A2B; --rot: #B23A34; --gruen: #1F7A3D; --rand: #D6D9DC; --grau: #5B6572; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; color: #22262B; background: #ECEEF0; }
+  .vorlage { background: #FFF4C2; color: #6B5310; border-bottom: 1px solid #E3CE8F; padding: 7px 16px; font-size: 13px; }
+  .kopf { background: #22262B; color: #fff; display: flex; align-items: center; gap: 22px; padding: 12px 18px; }
+  .kopf .marke { font-weight: 900; letter-spacing: .02em; font-size: 17px; }
+  .kopf .marke small { display: block; font-weight: 600; font-size: 11px; color: #AEB4BB; }
+  .reiter { display: flex; border: 1px solid #4A4F55; border-radius: 6px; overflow: hidden; }
+  .reiter span { padding: 7px 13px; font-weight: 800; font-size: 12.5px; text-transform: uppercase; }
+  .reiter span.an { background: var(--orange); }
+  .zahl { display: inline-block; min-width: 18px; text-align: center; background: var(--rot); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 5px; margin-left: 5px; }
+  main { max-width: 1250px; margin: 0 auto; padding: 16px 18px 40px; }
+  .leiste { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .leiste h1 { margin: 0; font-size: 19px; color: var(--blau); font-weight: 900; }
+  .filter { display: flex; border: 1px solid var(--rand); border-radius: 6px; overflow: hidden; }
+  .filter button { border: 0; background: #fff; color: var(--grau); font: inherit; font-size: 12px; font-weight: 800; padding: 5px 12px; cursor: pointer; }
+  .filter button.an { background: var(--blau); color: #fff; }
+  .knopf { border: 1px solid var(--rand); background: #fff; border-radius: 8px; padding: 4px 9px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; margin: 0 4px 4px 0; }
+  .knopf.gruen { background: var(--gruen); border-color: var(--gruen); color: #fff; }
+  .knopf.probe { border-style: dashed; border-color: var(--orange); color: #8A4E12; background: #FDF8F1; }
+  .link { background: none; border: 0; padding: 0; color: #8A9099; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12px; }
+  .link.blau { color: #2952CC; }
+  select.knopf { font-weight: 600; min-width: 150px; }
+  .meldung { background: #E3F2E8; border: 1px solid #BFD9C7; border-left: 4px solid var(--gruen); color: #1F5E33; border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-weight: 600; }
+  .block { background: #fff; border: 1px solid var(--rand); border-radius: 10px; margin-bottom: 16px; overflow: hidden; }
+  .block > h2 { margin: 0; padding: 10px 14px; font-size: 14px; font-weight: 900; color: var(--blau); background: #F4F6F8; border-bottom: 1.5px solid #C4CBD2; display: flex; align-items: center; gap: 8px; }
+  .block > h2 small { font-weight: 600; color: var(--grau); font-size: 12px; }
+  .person { padding: 7px 14px; font-weight: 800; font-size: 12.5px; color: #4B5259; background: #FAFBFC; border-bottom: 1px solid #E5E9ED; border-top: 1px solid #E5E9ED; }
+  .person:first-of-type { border-top: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 9px 14px; vertical-align: top; border-bottom: 1px solid #E5E9ED; }
+  tr:last-child td { border-bottom: 0; }
+  td.nr { white-space: nowrap; width: 150px; }
+  td.nr b { font-family: Consolas, monospace; font-weight: 400; }
+  td.von { width: 170px; }
+  td.tun { width: 400px; }
+  .klein { color: #8A9099; font-size: 12px; }
+  .chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+  .chip.neu { background: #E7ECF8; color: var(--blau); }
+  .chip.angenommen { background: #FDF3E7; color: #8A4E12; }
+  .chip.arbeit { background: #FFF4C2; color: #6B5310; }
+  .chip.erledigt { background: #E3F2E8; color: #1F5E33; }
+  .chip.verworfen { background: #EEF1F4; color: #4B5259; }
+  .alter { display: inline-block; margin-top: 3px; border-radius: 6px; padding: 1px 7px; font-size: 11.5px; font-weight: 700; background: #EEF1F4; color: #4B5259; }
+  .alter.alt { background: #FBE9E7; color: var(--rot); }
+  tr.alt td:first-child { box-shadow: inset 4px 0 0 var(--rot); }
+  .leer { padding: 18px; text-align: center; color: var(--grau); }
+  .verwerfen { margin-top: 6px; background: #F7F9FB; border: 1px solid var(--rand); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+  .fuss { font-size: 12px; color: #8A9099; margin-bottom: 22px; }
+  .erklaer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .erklaer { grid-template-columns: minmax(0, 1fr); } td.tun { width: auto; } }
+  .karte { background: #fff; border: 1px solid var(--rand); border-radius: 10px; padding: 12px 14px; }
+  .karte h3 { margin: 0 0 6px; font-size: 13.5px; color: var(--blau); }
+  .karte ul { margin: 0; padding-left: 18px; color: #4B5259; font-size: 13px; }
+  .karte li { margin-bottom: 4px; }
+  .karte .frage { margin-top: 8px; padding: 6px 9px; background: #FDF8F1; border-left: 3px solid var(--orange); font-size: 12.5px; color: #6B5310; }
+</style>
+</head>
+<body>
+<div class="vorlage"><b>Vorlage zum Durchklicken.</b> Beispieldaten, Stand 30.11. – nichts wird gespeichert, nichts geht an den Server. Die gestrichelten Knöpfe gibt es nur hier, um die Wirkung zu zeigen.</div>
+<div class="kopf">
+  <div class="marke">BTA-COCKPIT<small>Scheurich</small></div>
+  <div class="reiter"><span>Übersicht</span><span>Werkstatt</span><span>Berichte</span><span>TPM</span><span>Aufnahme</span><span class="an">Tickets<span class="zahl" id="reiterZahl" data-v-zahl></span></span></div>
+</div>
+<main>
+  <div class="leiste">
+    <h1>Tickets</h1>
+    <div class="filter" id="filter"></div>
+    <button class="knopf" type="button">↻ Aktualisieren</button>
+  </div>
+  <div id="meldung"></div>
+  <div id="inhalt"></div>
+  <div class="fuss">Markiert wird, was seit 3 Tagen oder länger nicht zugeteilt ist · „Annehmen“ legt ein To-do für die Person an · erledigte und verworfene Tickets bleiben 60 Tage in der Liste</div>
+
+  <div class="erklaer">
+    <div class="karte"><h3>1 · Zwei Blöcke statt einer Liste</h3><ul>
+      <li>Oben steht nur, was noch <b>niemandem gehört</b>.</li>
+      <li>Darunter „In Arbeit“, nach Person geordnet – ein Blick zeigt, wer was hat.</li>
+      <li>Jede Zeile nennt ihr Alter. Rot ist, was zu lange liegt.</li></ul>
+      <div class="frage">Zu entscheiden: ab wie vielen Tagen rot? Hier: 3.</div></div>
+    <div class="karte"><h3>2 · To-do abgehakt → Ticket zu</h3><ul>
+      <li>Hakt die Person ihr To-do im Cockpit ab, schließt sich das Ticket von selbst.</li>
+      <li>Der Melder sieht unter „Meine Meldungen“ sofort „Erledigt“.</li>
+      <li>Ausprobieren: den gestrichelten Knopf „Probe: To-do abhaken“ drücken.</li></ul>
+      <div class="frage">Zu entscheiden: gleich schließen – oder nur vorschlagen und du bestätigst?</div></div>
+    <div class="karte"><h3>4 · Verwerfen (nur Verwalter)</h3><ul>
+      <li>Für Proben, Doppelte und Meldungen, die nicht zur Werkstatt gehören.</li>
+      <li>Verworfenes zählt nicht mehr mit, bleibt aber 60 Tage nachlesbar und lässt sich zurückholen.</li>
+      <li>Der Melder sieht „Von der Werkstatt geschlossen“ mit dem Grund.</li></ul>
+      <div class="frage">Braucht einen neuen Dienst am Server (Termin wie am 24.11., etwa zwei Minuten).</div></div>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const HEUTE = new Date("2026-11-30T07:30:00");
+  const TEAM = ["G Giaquinta", "J Ott", "L Becker", "T Balles", "V Tiano"];
+  const GRUENDE = ["Probe / Test", "Doppelt gemeldet", "Gehört nicht zur Werkstatt"];
+  const ALT_AB_TAGEN = 3;
+  // Beispieldaten in der Art der echten Meldungen; die Melder sind erfunden.
+  let tickets = [
+    { nr: "2026-0003", tag: "2026-11-24T12:03", von: "A. Muster", abt: "Beschichtung", text: "Vergilbte Brille", art: "Gebäude", ort: "Beschichtung · WC Damen", stand: "neu" },
+    { nr: "2026-0006", tag: "2026-11-25T07:37", von: "P. Beispiel", abt: "Beschichtung", text: "Test", art: "Strom / Licht", ort: "Polyprint", stand: "neu" },
+    { nr: "2026-0008", tag: "2026-11-25T13:26", von: "R. Leiter", abt: "BTA", text: "VDO-Schreiber defekt", art: "Sonstiges", ort: "Beschichtung · B2", stand: "neu" },
+    { nr: "2026-0009", tag: "2026-11-27T08:50", von: "K. Kollegin", abt: "Fakturei", text: "Heizung im Fahrerraum bleibt kalt", art: "Wasser / Heizung / Luft", ort: "Lager / Versand · Fahrerraum", stand: "neu" },
+    { nr: "2026-0007", tag: "2026-11-25T11:28", von: "R. Leiter", abt: "BTA", text: "Heizung wird ungleichmäßig warm", art: "Wasser / Heizung / Luft", ort: "Verwaltung · Controlling", stand: "angenommen", wer: "L Becker", todo: "offen" },
+    { nr: "2026-0010", tag: "2026-11-30T06:40", von: "E. Versand", abt: "Versand", text: "Tor 2 schließt nicht mehr ganz", art: "Gebäude", ort: "Lager / Versand · Tor 2", stand: "arbeit", wer: "G Giaquinta", todo: "offen" },
+    { nr: "2026-0011", tag: "2026-11-27T14:10", von: "A. Muster", abt: "Beschichtung", text: "Steckdose am Packtisch ohne Strom", art: "Strom / Licht", ort: "Sortiererei", stand: "angenommen", wer: "L Becker", todo: "offen" },
+    { nr: "2026-0004", tag: "2026-11-24T12:05", von: "R. Leiter", abt: "BTA", text: "Heizkörper wird nicht warm", art: "Gebäude", ort: "Zentrale", stand: "erledigt", wer: "L Becker", todo: "done", schluss: "To-do abgehakt von L Becker" },
+  ];
+  let filter = "offen";
+  let verwerfenOffen = null; // Nummer, bei der gerade nach dem Grund gefragt wird
+  let meldung = "";
+
+  const h = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const z2 = (n) => String(n).padStart(2, "0");
+  const zeit = (iso) => { const d = new Date(iso); return `${z2(d.getDate())}.${z2(d.getMonth() + 1)}. ${z2(d.getHours())}:${z2(d.getMinutes())}`; };
+  const tage = (iso) => Math.floor((new Date(HEUTE.getFullYear(), HEUTE.getMonth(), HEUTE.getDate()) - new Date(new Date(iso).getFullYear(), new Date(iso).getMonth(), new Date(iso).getDate())) / 86400000);
+  const alterText = (iso) => { const t = tage(iso); return t <= 0 ? "seit heute" : t === 1 ? "seit gestern" : `seit ${t} Tagen`; };
+  const STAND = { neu: "Neu", angenommen: "Angenommen", arbeit: "In Arbeit", erledigt: "Erledigt", verworfen: "Verworfen" };
+  const offen = (t) => t.stand !== "erledigt" && t.stand !== "verworfen";
+
+  function zeile(t) {
+    const liegt = t.stand === "neu" && tage(t.tag) >= ALT_AB_TAGEN;
+    let tun = "";
+    if (t.stand === "neu") {
+      tun = `<select class="knopf" data-v-annehmen="${h(t.nr)}"><option value="">Annehmen für …</option>${TEAM.map((p) => `<option>${h(p)}</option>`).join("")}</select>`
+        + `<button class="knopf" type="button">Rückfrage</button><button class="knopf gruen" type="button" data-v-erledigt="${h(t.nr)}">Erledigt</button>`
+        + `<div><button class="link" type="button" data-v-verwerfen="${h(t.nr)}">Verwerfen …</button></div>`;
+      if (verwerfenOffen === t.nr) tun += `<div class="verwerfen">Warum verwerfen? <select class="knopf" data-v-grund="${h(t.nr)}">${GRUENDE.map((g) => `<option>${h(g)}</option>`).join("")}</select>`
+        + `<button class="knopf" type="button" data-v-verwerfen-ok="${h(t.nr)}" style="border-color:var(--rot);color:var(--rot)">Verwerfen</button><button class="knopf" type="button" data-v-verwerfen-nein>Abbrechen</button>`
+        + `<div class="klein">Der Melder sieht „Von der Werkstatt geschlossen“ mit diesem Grund.</div></div>`;
+    } else if (t.stand === "angenommen" || t.stand === "arbeit") {
+      tun = (t.stand !== "arbeit" ? `<button class="knopf" type="button" data-v-arbeit="${h(t.nr)}">In Arbeit</button>` : "")
+        + `<button class="knopf" type="button">Rückfrage</button><button class="knopf gruen" type="button" data-v-erledigt="${h(t.nr)}">Erledigt</button>`
+        + `<div><button class="knopf probe" type="button" data-v-todo-abhaken="${h(t.nr)}">Probe: To-do abhaken (so, als hätte ${h(t.wer)} es erledigt)</button></div>`;
+    } else if (t.stand === "erledigt") {
+      tun = `<span class="klein">${h(t.schluss || "von Hand geschlossen")}</span><div><button class="link blau" type="button" data-v-oeffnen="${h(t.nr)}">Wieder öffnen</button></div>`;
+    } else {
+      tun = `<span class="klein">Grund: ${h(t.grund)}</span><div><button class="link blau" type="button" data-v-oeffnen="${h(t.nr)}">Zurückholen</button></div>`;
+    }
+    return `<tr data-v-ticket="${h(t.nr)}" data-v-stand="${h(t.stand)}" class="${liegt ? "alt" : ""}">
+      <td class="nr"><b>${h(t.nr)}</b><div class="klein">${h(zeit(t.tag))}</div>${offen(t) ? `<span class="alter ${liegt ? "alt" : ""}" data-v-alter>${h(alterText(t.tag))}</span>` : ""}</td>
+      <td class="von">${h(t.von)}<div class="klein">${h(t.abt)}</div></td>
+      <td><b>${h(t.text)}</b><div class="klein">${h(t.art)} · ${h(t.ort)}</div>
+        <div style="margin-top:4px"><span class="chip ${h(t.stand)}">${h(STAND[t.stand])}</span>${t.todo === "offen" ? ` <span class="klein">→ To-do offen</span>` : t.todo === "done" ? ` <span class="klein" style="color:var(--gruen)">✓ To-do abgehakt</span>` : ""}</div></td>
+      <td class="tun">${tun}</td></tr>`;
+  }
+  const tabelle = (liste) => `<table><tbody>${liste.map(zeile).join("")}</tbody></table>`;
+
+  function zeichne() {
+    const zahlen = { offen: tickets.filter(offen).length, erledigt: tickets.filter((t) => t.stand === "erledigt").length, verworfen: tickets.filter((t) => t.stand === "verworfen").length, alle: tickets.length };
+    document.getElementById("filter").innerHTML = [["offen", "Offen"], ["erledigt", "Erledigt"], ["verworfen", "Verworfen"], ["alle", "Alle"]].map(([f, n]) => `<button type="button" data-v-filter="${f}" class="${filter === f ? "an" : ""}">${n} ${zahlen[f]}</button>`).join("");
+    const neu = tickets.filter((t) => t.stand === "neu").sort((a, b) => a.tag.localeCompare(b.tag)); // das Älteste oben - es wartet am längsten
+    const reiterZahl = document.getElementById("reiterZahl");
+    reiterZahl.textContent = neu.length; reiterZahl.hidden = neu.length === 0;
+    document.getElementById("meldung").innerHTML = meldung ? `<div class="meldung" data-v-meldung>${meldung}</div>` : "";
+    let html = "";
+    if (filter === "offen") {
+      const liegen = neu.filter((t) => tage(t.tag) >= ALT_AB_TAGEN).length;
+      html += `<div class="block" data-v-block="neu"><h2>Neu – zu verteilen <span class="zahl" style="margin:0">${neu.length}</span>${liegen ? `<small>davon ${liegen} seit ${ALT_AB_TAGEN} Tagen oder länger</small>` : ""}</h2>${neu.length ? tabelle(neu) : `<div class="leer">Alles verteilt.</div>`}</div>`;
+      const inArbeit = tickets.filter((t) => t.stand === "angenommen" || t.stand === "arbeit");
+      const personen = [...new Set(inArbeit.map((t) => t.wer))].sort((a, b) => a.localeCompare(b, "de"));
+      html += `<div class="block" data-v-block="arbeit"><h2>In Arbeit <small>${inArbeit.length} bei ${personen.length} ${personen.length === 1 ? "Person" : "Personen"}</small></h2>`
+        + (personen.length ? personen.map((p) => { const l = inArbeit.filter((t) => t.wer === p).sort((a, b) => a.tag.localeCompare(b.tag)); return `<div class="person" data-v-person="${h(p)}">${h(p)} · ${l.length}</div>${tabelle(l)}`; }).join("") : `<div class="leer">Niemand hat gerade ein Ticket.</div>`) + `</div>`;
+    } else {
+      const liste = tickets.filter((t) => filter === "alle" || t.stand === filter).sort((a, b) => b.tag.localeCompare(a.tag));
+      html += `<div class="block" data-v-block="${h(filter)}"><h2>${filter === "erledigt" ? "Erledigt" : filter === "verworfen" ? "Verworfen" : "Alle"}</h2>${liste.length ? tabelle(liste) : `<div class="leer">In dieser Auswahl ist nichts.</div>`}</div>`;
+    }
+    document.getElementById("inhalt").innerHTML = html;
+  }
+
+  const finde = (nr) => tickets.find((t) => t.nr === nr);
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (d.vFilter) { filter = d.vFilter; meldung = ""; }
+    else if (d.vVerwerfen) { verwerfenOffen = d.vVerwerfen; }
+    else if ("vVerwerfenNein" in d) { verwerfenOffen = null; }
+    else if (d.vVerwerfenOk) { const t = finde(d.vVerwerfenOk); t.grund = document.querySelector(`[data-v-grund="${t.nr}"]`).value; t.stand = "verworfen"; verwerfenOffen = null; meldung = `Ticket ${h(t.nr)} ist verworfen (${h(t.grund)}). Es zählt nicht mehr mit und steht unter „Verworfen“.`; }
+    else if (d.vArbeit) { finde(d.vArbeit).stand = "arbeit"; meldung = ""; }
+    else if (d.vErledigt) { const t = finde(d.vErledigt); t.stand = "erledigt"; t.schluss = "von Hand geschlossen"; meldung = `Ticket ${h(t.nr)} ist erledigt.`; }
+    else if (d.vTodoAbhaken) { const t = finde(d.vTodoAbhaken); t.todo = "done"; t.stand = "erledigt"; t.schluss = "To-do abgehakt von " + t.wer; meldung = `${h(t.wer)} hat das To-do abgehakt – Ticket ${h(t.nr)} wurde damit geschlossen. Der Melder sieht jetzt „Erledigt“.`; }
+    else if (d.vOeffnen) { const t = finde(d.vOeffnen); t.stand = t.wer ? "angenommen" : "neu"; if (t.todo) t.todo = "offen"; delete t.grund; meldung = `Ticket ${h(t.nr)} ist wieder offen.`; filter = "offen"; }
+    else return;
+    zeichne();
+  });
+  document.addEventListener("change", (ev) => {
+    const s = ev.target.closest("[data-v-annehmen]"); if (!s || !s.value) return;
+    const t = finde(s.dataset.vAnnehmen); t.wer = s.value; t.stand = "angenommen"; t.todo = "offen";
+    meldung = `Ticket ${h(t.nr)} gehört jetzt ${h(t.wer)} – das To-do ist angelegt.`; zeichne();
+  });
+  zeichne();
+})();
+</script>
+</body>
+</html>
