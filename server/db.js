@@ -86,7 +86,10 @@ CREATE INDEX IF NOT EXISTS ix_tickets_stand ON tickets(stand);
  * Export/Import) bleibt damit unberührt - kein Ticket kann je einen Konflikt,
  * eine Versionsnummer oder eine Export-Datei verändern. Die Werkstatt sieht
  * Tickets über einen eigenen Weg, auch solange sie noch über W: arbeitet. */
-const TICKET_STAENDE = ["neu", "angenommen", "arbeit", "frage", "erledigt"];
+// „verworfen“ (0.7.1, Roberto 30.11.): Proben, Doppelte und Meldungen, die nicht zur
+// Werkstatt gehören. Gelöscht wird nie - verworfen zählt nicht mehr mit, bleibt aber
+// nachlesbar und lässt sich zurückholen.
+const TICKET_STAENDE = ["neu", "angenommen", "arbeit", "frage", "erledigt", "verworfen"];
 
 const TABELLEN = { eintraege: "eintraege", stoerungen: "stoerungen" };
 
@@ -403,7 +406,7 @@ function oeffnen(dateiPfad, { standort } = {}) {
     anlegen: db.prepare("INSERT INTO tickets(nr, angelegt, geaendert, stand, kennung, daten) VALUES (?, ?, ?, ?, ?, ?)"),
     aendern: db.prepare("UPDATE tickets SET geaendert = ?, stand = ?, daten = ? WHERE nr = ?"),
     eigene: db.prepare("SELECT daten FROM tickets WHERE kennung = ? ORDER BY angelegt DESC LIMIT 200"),
-    werkstatt: db.prepare("SELECT daten FROM tickets WHERE stand != 'erledigt' OR geaendert >= ? ORDER BY angelegt DESC"),
+    werkstatt: db.prepare("SELECT daten FROM tickets WHERE stand NOT IN ('erledigt', 'verworfen') OR geaendert >= ? ORDER BY angelegt DESC"),
   };
 
   /* Neues Ticket. Die Nummer zählt je Jahr hoch (Serverzeit) und wird in
@@ -460,8 +463,15 @@ function oeffnen(dateiPfad, { standort } = {}) {
       if (a.zustaendig != null && String(a.zustaendig) !== t.zustaendig) { t.zustaendig = String(a.zustaendig); schritte.push(t.zustaendig ? "zugeteilt an " + t.zustaendig : "Zuteilung aufgehoben"); }
       if (a.stand != null && a.stand !== t.stand) {
         if (!TICKET_STAENDE.includes(a.stand)) throw new Error("Ticket: unbekannter Stand „" + a.stand + "“");
+        const warVerworfen = t.stand === "verworfen";
         t.stand = a.stand;
-        schritte.push({ neu: "wieder offen", angenommen: "angenommen", arbeit: "in Arbeit", frage: "Rückfrage an den Melder", erledigt: "erledigt" }[a.stand]);
+        // Der Grund gehört zum Verwerfen und nur dazu: Der Melder liest ihn. Wird das
+        // Ticket zurückgeholt, verschwindet er wieder.
+        if (a.stand === "verworfen") t.grund = a.grund ? String(a.grund) : "";
+        else delete t.grund;
+        schritte.push(a.stand === "verworfen" ? "verworfen" + (t.grund ? " (" + t.grund + ")" : "")
+          : warVerworfen ? "zurückgeholt"
+          : { neu: "wieder offen", angenommen: "angenommen", arbeit: "in Arbeit", frage: "Rückfrage an den Melder", erledigt: "erledigt" }[a.stand]);
       }
       if (a.antwort != null && String(a.antwort) !== t.antwort) t.antwort = String(a.antwort);
       if (a.todoId != null) t.todoId = String(a.todoId);
@@ -487,7 +497,9 @@ function oeffnen(dateiPfad, { standort } = {}) {
       const zeit = jetztIso();
       t.melderAntwort = String(text);
       t.neuVomMelder = true;
-      if (t.stand === "frage") t.stand = t.zustaendig ? "angenommen" : "neu";
+      // Schreibt der Melder zu einem verworfenen Ticket noch etwas („das war keine
+      // Probe“), kommt es zurück zur Werkstatt - sonst läse seinen Nachtrag niemand.
+      if (t.stand === "frage" || t.stand === "verworfen") { t.stand = t.zustaendig ? "angenommen" : "neu"; delete t.grund; }
       t.verlauf.push({ zeit, wer: t.melder, was: "Antwort vom Melder", text: String(text) });
       t.geaendert = zeit;
       tStmts.aendern.run(zeit, t.stand, JSON.stringify(t), t.nr);
@@ -499,8 +511,9 @@ function oeffnen(dateiPfad, { standort } = {}) {
     const z = (sql) => db.prepare(sql).get().n;
     return {
       gesamt: z("SELECT COUNT(*) AS n FROM tickets"),
-      offen: z("SELECT COUNT(*) AS n FROM tickets WHERE stand != 'erledigt'"),
+      offen: z("SELECT COUNT(*) AS n FROM tickets WHERE stand NOT IN ('erledigt', 'verworfen')"),
       neu: z("SELECT COUNT(*) AS n FROM tickets WHERE stand = 'neu'"),
+      verworfen: z("SELECT COUNT(*) AS n FROM tickets WHERE stand = 'verworfen'"),
     };
   }
 

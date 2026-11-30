@@ -73,6 +73,7 @@
   .chip.arbeit { background: #FFF4C2; color: #6B5310; }
   .chip.erledigt { background: #E3F2E8; color: #1F5E33; }
   .chip.frage { background: #FBE9E7; color: var(--rot); }
+  .chip.verworfen { background: #EEF1F4; color: #4B5259; }
   .karte { border: 1px solid var(--rand); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
   .karte.frage { border-color: #E3B7B3; box-shadow: inset 4px 0 0 var(--rot); }
   .karte .oben { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -193,7 +194,10 @@
   // die Datei direkt geöffnet (Doppelklick) - dann gibt es keinen Server dahinter.
   const AM_SERVER = !!STANDORT && !/^__/.test(STANDORT) && /^https?:$/.test(location.protocol);
   const API = "/api/" + encodeURIComponent(STANDORT) + "/tickets";
-  const STAND = { neu: ["Neu", 1], angenommen: ["Angenommen", 2], arbeit: ["In Arbeit", 3], frage: ["Rückfrage", 2], erledigt: ["Erledigt", 4] };
+  const STAND = { neu: ["Neu", 1], angenommen: ["Angenommen", 2], arbeit: ["In Arbeit", 3], frage: ["Rückfrage", 2], erledigt: ["Erledigt", 4],
+    // „verworfen“ (Dienst 0.7.1): Probe, doppelt oder nicht Sache der Werkstatt. Der Melder
+    // liest das freundlicher - samt Grund - und kann widersprechen (Nachtrag holt es zurück).
+    verworfen: ["Von der Werkstatt geschlossen", 0] };
 
   /* ---------- Wer meldet (Name, Abteilung, Kennung) ---------- */
   const MERK = "bta-melder";
@@ -371,12 +375,13 @@
       const [name, stufe] = STAND[t.stand] || [t.stand, 1];
       const tippt = offeneAntwort.has(t.nr);
       return `<div class="karte ${t.stand === "frage" ? "frage" : ""}" data-nr="${h(t.nr)}"><div class="oben"><span class="nr">${h(t.nr)}</span><span class="chip ${h(t.stand)}">${t.stand === "erledigt" ? "✓ " : ""}${h(name)}</span><span class="zeile" style="margin-left:auto">${h(zeit(t.angelegt))}</span></div>
-        <div class="titel">${h(t.text)}</div><div class="zeile">${h(t.art)} · ${h(t.ort)}${t.zustaendig ? " · bei " + h(t.zustaendig) : (t.stand === "erledigt" ? "" : " · wartet auf die Werkstatt")}${t.foto ? ` · <button type="button" class="link" data-bild="${h(t.nr)}">📷 Foto zeigen</button>` : ""}</div>
+        <div class="titel">${h(t.text)}</div><div class="zeile">${h(t.art)} · ${h(t.ort)}${t.stand === "verworfen" ? "" : t.zustaendig ? " · bei " + h(t.zustaendig) : (t.stand === "erledigt" ? "" : " · wartet auf die Werkstatt")}${t.foto ? ` · <button type="button" class="link" data-bild="${h(t.nr)}">📷 Foto zeigen</button>` : ""}</div>
         <div class="bild" data-bildplatz="${h(t.nr)}">${offeneBilder.has(t.nr) ? `<img src="${offeneBilder.get(t.nr)}" alt="Foto zur Meldung">` : ""}</div>
+        ${t.stand === "verworfen" ? `<div class="antwort" data-grund="${h(t.nr)}"><b>Grund:</b> ${h(t.grund || "ohne Angabe")}</div>` : ""}
         ${t.antwort ? `<div class="antwort"><b>Werkstatt:</b> ${h(t.antwort)}</div>` : ""}
         ${t.melderAntwort ? `<div class="meine"><b>Deine Antwort:</b> ${h(t.melderAntwort)}</div>` : ""}
         ${t.stand === "frage" || tippt ? `<div style="margin-top:8px"><textarea class="feld" data-antwort="${h(t.nr)}" maxlength="2000" placeholder="Antwort an die Werkstatt" style="min-height:60px">${h(offeneAntwort.get(t.nr) || "")}</textarea><div style="margin-top:6px"><button type="button" class="tu g" data-antworten="${h(t.nr)}">Antwort senden</button> <span class="fehlt" data-antwortfehler="${h(t.nr)}" style="display:inline"></span></div></div>`
-          : (t.stand !== "erledigt" ? `<div style="margin-top:6px"><button type="button" class="link" data-nachtrag="${h(t.nr)}">Etwas nachtragen …</button></div>` : "")}
+          : (t.stand !== "erledigt" ? `<div style="margin-top:6px"><button type="button" class="link" data-nachtrag="${h(t.nr)}">${t.stand === "verworfen" ? "Stimmt nicht? Etwas nachtragen …" : "Etwas nachtragen …"}</button></div>` : "")}
         <div class="stufen">${[1, 2, 3, 4].map((i) => `<i class="${i <= stufe ? "an" : ""}"></i>`).join("")}</div></div>`;
     }).join("");
   }

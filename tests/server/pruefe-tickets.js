@@ -27,6 +27,12 @@
 //  (T15) /melden: 404 ohne hinterlegte Seite; mit Seite ist der Standort
 //        eingesetzt; unbekannter Standort 404.
 //  (T16) Neustart: Tickets sind noch da, die Nummer zählt weiter.
+//  (T17) 0.7.1: Eine Meldung ohne Eile wird angenommen (die Melde-Seite fragt
+//        seit dem 25.11. nicht mehr danach).
+//  (T18) 0.7.1: Verwerfen mit Grund (zählt nicht mehr als offen, bleibt lesbar,
+//        der Melder sieht den Grund), Zurückholen, und: schreibt der Melder zu
+//        einem verworfenen Ticket noch etwas, kommt es zurück zur Werkstatt.
+//        Rot-Nachweis: DIENST_ORDNER=<Dienst 0.7.0> -> T3, T17, T18 rot.
 //  (S1)  Roll-out 86: Fehler, die älter als 24 Stunden sind, stehen NICHT mehr
 //        in der Liste der Status-Seite - auch wenn kein neuer Fehler dazukam.
 //
@@ -52,6 +58,8 @@
 //        Bereichen; das Handeintragen bleibt („darf trotzdem nicht weg“). Bereich
 //        allein, Text allein oder beides („Bereich · Text“); „Anderer Ort“ ohne
 //        Text ist keine Ortsangabe; ein Standort ohne Liste bekommt kein Dropdown.
+//  (B13) Ein verworfenes Ticket steht beim Melder als „Von der Werkstatt
+//        geschlossen“ mit dem Grund - und er kann widersprechen.
 //
 // Rot-Nachweis: DIENST_ORDNER=<Ordner mit dienst.js/db.js vom Stand 0.6.1>
 // node --no-warnings tests/server/pruefe-tickets.js  -> T1 ff. rot (kein Ticket-Weg),
@@ -125,7 +133,7 @@ const beende = (kind) => new Promise((r) => { kind.once("exit", r); kind.kill();
   /* (T3) */
   gemeldet++;
   r = await post("/api/scheurich/tickets", { art: "", ort: " ", text: "", eile: "irgendwann", melder: "", abteilung: "" }, alsMelder(KA));
-  ok("(T3) Leere Meldung -> 400, alle sechs Angaben genannt", r.status === 400 && r.k.fehlt.length === 6 && /Worum es geht fehlt/.test(r.k.fehler) && /Wie eilig fehlt/.test(r.k.fehler), JSON.stringify(r.k));
+  ok("(T3) Leere Meldung -> 400, alle fünf Angaben genannt (die Eile gehört seit 0.7.1 nicht mehr dazu)", r.status === 400 && r.k.fehlt.length === 5 && /Worum es geht fehlt/.test(r.k.fehler) && /Abteilung fehlt/.test(r.k.fehler) && !/eilig/i.test(r.k.fehler), JSON.stringify(r.k));
   gemeldet++;
   r = await post("/api/scheurich/tickets", { art: "Gebäude", ort: "Halle 1", text: "x".repeat(2001), eile: "zeit", melder: "A", abteilung: "B" }, alsMelder(KA));
   ok("(T3) Zu langer Text -> 400 mit Hinweis, nichts wird still gekürzt", r.status === 400 && /zu lang/.test(r.k.fehler), r.k && r.k.fehler);
@@ -202,6 +210,27 @@ const beende = (kind) => new Promise((r) => { kind.once("exit", r); kind.kill();
   /* (T12) */
   r = await melde("soendgen", KA, { text: "Soendgen meldet" });
   ok("(T12) Soendgen zählt für sich: " + JAHR + "-0001; Scheurich sieht es nicht", r.k.ticket.nr === JAHR + "-0001" && !(await holen("/api/scheurich/tickets", { headers: alsWerkstatt })).k.tickets.some((t) => t.text === "Soendgen meldet"));
+
+  /* (T17) 0.7.1: Die Eile ist keine Pflicht mehr (bei Soendgen, damit die Zählung bei Scheurich bleibt) */
+  r = await melde("soendgen", KA, { text: "ohne Eile", eile: undefined });
+  const ohneEile = r.k && r.k.ticket;
+  ok("(T17) Meldung ohne Eile -> 200, das Feld bleibt leer", r.status === 200 && !!ohneEile && ohneEile.eile === "", r.status + " " + JSON.stringify(r.k).slice(0, 90));
+
+  /* (T18) 0.7.1: verwerfen und zurückholen */
+  const nrV = ohneEile ? ohneEile.nr : JAHR + "-0002";
+  let listeV = await holen("/api/soendgen/tickets", { headers: alsWerkstatt });
+  ok("(T18) Die Liste nennt, was der Dienst kann: „verwerfen“", Array.isArray(listeV.k.kann) && listeV.k.kann.includes("verwerfen"), JSON.stringify(listeV.k.kann));
+  r = await post(`/api/soendgen/tickets/${nrV}`, { stand: "verworfen", grund: "Probe / Test", wer: "Roberto" }, alsWerkstatt);
+  const tv = r.k && r.k.ticket;
+  listeV = await holen("/api/soendgen/tickets", { headers: alsWerkstatt });
+  ok("(T18) Verwerfen: Stand, Grund, Verlauf; zählt nicht mehr als offen, steht aber weiter in der Liste", r.status === 200 && !!tv && tv.stand === "verworfen" && tv.grund === "Probe / Test" && /^verworfen \(Probe \/ Test\)$/.test(tv.verlauf.slice(-1)[0].was) && listeV.k.zahlen.offen === 1 && listeV.k.zahlen.verworfen === 1 && listeV.k.tickets.some((t) => t.nr === nrV), r.status + " " + JSON.stringify(listeV.k.zahlen));
+  const beimMelderV = ((await holen("/api/soendgen/tickets", { headers: alsMelder(KA) })).k.tickets || []).find((t) => t.nr === nrV);
+  ok("(T18) Der Melder sieht den Stand und den Grund", !!beimMelderV && beimMelderV.stand === "verworfen" && beimMelderV.grund === "Probe / Test");
+  r = await post(`/api/soendgen/tickets/${nrV}`, { stand: "neu", wer: "Roberto" }, alsWerkstatt);
+  ok("(T18) Zurückholen: wieder neu, der Grund ist weg, Verlauf „zurückgeholt“", r.status === 200 && r.k.ticket.stand === "neu" && !("grund" in r.k.ticket) && r.k.ticket.verlauf.slice(-1)[0].was === "zurückgeholt", r.status + " " + (r.k.ticket ? r.k.ticket.verlauf.slice(-1)[0].was : r.k.fehler));
+  await post(`/api/soendgen/tickets/${nrV}`, { stand: "verworfen", grund: "Doppelt gemeldet", wer: "Roberto" }, alsWerkstatt);
+  r = await post(`/api/soendgen/tickets/${nrV}/antwort`, { text: "Das war keine doppelte Meldung" }, alsMelder(KA));
+  ok("(T18) Nachtrag des Melders zu Verworfenem: zurück an die Werkstatt (neu), Kennzeichen gesetzt, Grund weg", r.status === 200 && r.k.ticket.stand === "neu" && r.k.ticket.neuVomMelder === true && !("grund" in r.k.ticket), r.status + " " + (r.k.ticket ? r.k.ticket.stand : r.k.fehler));
 
   /* (T13) */
   r = await post("/api/scheurich/sicherung", {}, alsWerkstatt);
@@ -326,6 +355,16 @@ const beende = (kind) => new Promise((r) => { kind.once("exit", r); kind.kill();
   await pSo.goto(B + "/melden/soendgen");
   ok("(B12) Standort ohne Liste (Soendgen): kein Dropdown, das Textfeld bleibt", (await pSo.locator("#ortWahl").count()) === 0 || !(await pSo.locator("#ortWahl").isVisible()) ? (await pSo.locator("#ort").isVisible()) && hatWahl : false);
   await pSo.close();
+
+  /* (B13) Verworfen aus Sicht des Melders (Dienst 0.7.1) */
+  if (mitBild) await post(`/api/scheurich/tickets/${mitBild.nr}`, { stand: "verworfen", grund: "Doppelt gemeldet", wer: "Roberto" }, alsWerkstatt);
+  await p.goto(B + "/melden#meine");
+  await p.reload();
+  await p.locator("#meineListe .karte").first().waitFor({ timeout: 10000 });
+  const karteV = mitBild ? (await p.locator(`#meineListe .karte[data-nr="${mitBild.nr}"]`).innerText()).replace(/\s+/g, " ") : "";
+  ok("(B13) Verworfen beim Melder: „Von der Werkstatt geschlossen“ mit Grund, kein „wartet auf die Werkstatt“, Widerspruch möglich", /Von der Werkstatt geschlossen/.test(karteV) && /Grund: Doppelt gemeldet/.test(karteV) && !/wartet auf die Werkstatt/.test(karteV) && /Stimmt nicht\? Etwas nachtragen/.test(karteV), karteV.slice(0, 150));
+  await p.goto(B + "/melden");
+  await p.reload();
 
   /* (B7) */
   await p.setViewportSize({ width: 390, height: 800 });

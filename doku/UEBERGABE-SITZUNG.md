@@ -225,14 +225,18 @@ node tools/abgabe.js --merkmal <x> --tests <a,b|voll> --einspielen --commit "…
   dem Server, 03:00), ~~83 Schichtplan fortlaufend~~ (05.11.), 84 Schichten
   fortschreiben (gebaut 06.11.; das Eintragen in die echten Daten drückt
   Roberto selbst im Cockpit – Vorschau vorher lesen, Yakar prüfen),
-  **85 Ticketsystem** (gebaut 24.11.: Dienst **0.7.0** im Repo, am Server läuft
-  noch 0.6.1; Melde-Seite `melden/ticket-melden.html` → `/melden`, Reiter
-  „Tickets“ im Cockpit über `app/src/tickets.jsx`, eigener Weg neben der
-  Speicherschicht – funktioniert auch über W:. Einspiel-Schritte E1–E5 in der
-  Roll-out-Liste, **ein Schritt je Nachricht**; Werkstatt-Rechner sehen den
-  Reiter erst, wenn `ticket-server.json` im Update-Ordner liegt), 86
-  Status-Seite 24 h (in 0.7.0 gebaut). Prüfstand:
-  `node --no-warnings tests/server/pruefe-tickets.js` (43) und harte-115 (13).
+  **85 Ticketsystem** (eingeführt 24.–27.11.: am Server läuft Dienst 0.7.0,
+  Melde-Seite `melden/ticket-melden.html` → `/melden`, Reiter „Tickets“ im
+  Cockpit über `app/src/tickets.jsx`, eigener Weg neben der Speicherschicht –
+  funktioniert auch über W:; `ticket-server.json` liegt seit 27.11. im
+  Update-Ordner. **Gebaut 30.11.: Dienst 0.7.1** (Stand „verworfen“, Eile keine
+  Pflicht) und im Cockpit zwei Blöcke mit Alter, Verwerfen, „To-do abgehakt →
+  Ticket zu“ – der Dienst-Tausch auf 0.7.1 braucht eine Sitzung am Server
+  (Punkt 87: Roberto öffnet Remotedesktop und bestätigt die Windows-Rückfrage
+  selbst, die Klicks im Werkzeug können vom Laptop kommen). Die Melde-Seite
+  allein lässt sich ohne Dienst-Neustart einspielen (Datei neben der App)),
+  86 Status-Seite 24 h (seit 0.7.0 am Server). Prüfstand:
+  `node --no-warnings tests/server/pruefe-tickets.js` (59) und harte-115 (20).
 - 60 Tagesplan kompakt, 62, 63, 55, 56; 46/47/50/51 Umschalttag und
   Excel-Quellen am Server; 42 harte-70-Testfenster auf 24 s; iPhone-Messung
   des Zettels; 67 QR mit Anlagenliste; Angebot „Planungs-Druck auf zwei

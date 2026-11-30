@@ -1,7 +1,11 @@
 ==========================================================
  05-SERVER - DER DIENST FUER DEN BTA-SERVER
 ==========================================================
-Stand: 24.11.2026, Dienst 0.7.0 (Bauplan doku/BAUPLAN-SERVER-SYSTEM.md)
+Stand: 30.11.2026, Dienst 0.7.1 (Bauplan doku/BAUPLAN-SERVER-SYSTEM.md)
+0.7.1 = Tickets: Stand "verworfen" mit Grund (Proben, Doppelte, nicht Sache der Werkstatt) - zaehlt
+        nicht mehr als offen, bleibt lesbar, laesst sich zurueckholen; schreibt der Melder dazu noch
+        etwas, kommt das Ticket zurueck zur Werkstatt. Die Eile ist keine Pflichtangabe mehr (die
+        Melde-Seite fragt seit dem 25.11. nicht mehr danach). Datenbank unveraendert - kein Umbau.
 0.7.0 = Tickets (Roll-out 85): Abteilungsleiter melden im Browser ueber /melden - ohne Programm,
         ohne Kennwort, nichts geht ins Internet. Die Melde-Seite ticket-melden.html liegt NEBEN der
         App-Datei (die Abgabe vom Laptop legt sie dort ab). Tickets stehen in einer eigenen Tabelle

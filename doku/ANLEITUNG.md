@@ -975,15 +975,24 @@ Störungen, nicht den Rest.
   - **Nichts geht ins Internet:** Die Seite kommt vom BTA-Server im Haus und
     spricht nur mit ihm. Kein Kennwort, keine Benutzerliste, keine E-Mail.
   - **Im Cockpit** steht oben der Reiter **Tickets** mit roter Zahl (neue
-    Meldungen und neue Antworten). Neue Antworten der Melder stehen oben,
-    danach die jüngste Meldung zuerst; eine Spalte „Eile“ gibt es seit dem
-    25.11. nicht mehr. **Annehmen für …**
+    Meldungen und neue Antworten). Seit dem 30.11. stehen die offenen Tickets
+    in **zwei Blöcken**: oben **„Neu – zu verteilen“** (das Älteste zuerst),
+    darunter **„In Arbeit“**, nach Person geordnet. Jede Zeile nennt ihr Alter
+    („seit 3 Tagen“); **rot** ist, was seit 3 Tagen oder länger niemandem
+    zugeteilt ist. Eine Spalte „Eile“ gibt es nicht mehr. **Annehmen für …**
     teilt das Ticket einer Person zu und legt für sie ein **To-do** an (Titel
     „Ticket 2026-0147: …“, ohne Prio – die setzt die Werkstatt am To-do selbst;
     Foto im To-do, wenn die Foto-Ablage verbunden ist). **Rückfrage** schickt eine Frage an den Melder,
-    **Erledigt** schließt mit einem Satz Rückmeldung. Ist das To-do abgehakt,
-    erinnert die Zeile daran, das Ticket noch zu schließen. Erledigte Tickets
-    bleiben 60 Tage in der Liste.
+    **Erledigt** schließt mit einem Satz Rückmeldung. **Hakt die Person ihr
+    To-do ab, schließt sich das Ticket von selbst** (im Verlauf steht, wer
+    abgehakt hat; der Melder sieht „Erledigt“). Ein von Hand wieder geöffnetes
+    Ticket bleibt offen, auch wenn das To-do noch abgehakt ist. **Verwerfen …**
+    (nur Verwalter, bei noch nicht zugeteilten Meldungen) ist für Proben,
+    Doppelte und Meldungen, die nicht zur Werkstatt gehören: mit Grund, zählt
+    nicht mehr mit, steht unter „Verworfen“ und lässt sich zurückholen; der
+    Melder sieht „Von der Werkstatt geschlossen“ mit dem Grund und kann
+    widersprechen (dann kommt das Ticket zurück). Erledigte und verworfene
+    Tickets bleiben 60 Tage in der Liste.
   - Den Reiter sehen Bearbeiter und Verwalter (Rechte-Matrix, Zeile
     „Tickets“); Leser nicht. Der Rechner findet den Server über die Datei
     `ticket-server.json` im Update-Ordner; solange er ihn nicht kennt, sieht

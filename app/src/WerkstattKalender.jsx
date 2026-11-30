@@ -3993,7 +3993,7 @@ function App() {
      Eigener Weg neben der Speicherschicht (siehe tickets.jsx) - gefragt wird
      nur, wenn dieser Benutzer den Reiter sehen darf und die Rechte geprüft sind. */
   const ticketsDarfSehen = shareChecked && sichtbar("TICKETS") && !readerMode;
-  const ticketDaten = useTickets({ imBlick: view === "TICKETS", aus: !ticketsDarfSehen });
+  const ticketDaten = useTickets({ imBlick: view === "TICKETS", aus: !ticketsDarfSehen, eintraege: entries, schreiben: !nurLesen("TICKETS") });
 
   /* Zurück-Pfeil in der Untermenü-Zeile (Robertos Ansage vom 14.09.): ein
      kleiner Ansichts-Verlauf über Hauptbereich + Unterreiter. Jede Änderung

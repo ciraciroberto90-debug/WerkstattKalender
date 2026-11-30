@@ -23,11 +23,21 @@
 //  (K10) Ohne bekannte Server-Adresse: Hinweis statt Liste, kein Abruf nach außen.
 //        Das Adressfeld des Verwalters ist vorbelegt und „Merken“ ist bedienbar
 //        (Robertos Bild 24.11.: der graue Beispieltext sah aus wie ausgefüllt).
+//  Roberto 30.11. („Passt, bauen“ zur Vorlage doku/vorlage-tickets-reiter.html):
+//  (K2)  zwei Blöcke statt einer Liste: „Neu – zu verteilen“ (das Älteste oben) und
+//        „In Arbeit“ nach Person; (K3) das angenommene Ticket steht unter seiner Person.
+//  (K12) Alter je Zeile; rot markiert ist, was seit 3 Tagen niemandem gehört
+//        (geprüft mit einer um vier Tage vorgestellten Uhr in einem eigenen Fenster).
+//  (K13) Verwerfen (nur Verwalter, nur wenn der Dienst es kann): mit Grund, zählt
+//        nicht mehr mit, steht unter „Verworfen“, lässt sich zurückholen.
+//  (K14) To-do abgehakt -> das Ticket schließt sich selbst (Verlauf nennt, wer
+//        abgehakt hat); ein danach wieder geöffnetes Ticket schnappt NICHT wieder zu.
 //  (K11) Dienst weg: gelber Balken, die Liste bleibt stehen.
 //  (E)  Keine Skriptfehler.
 //
 // Rot-Nachweis: APP_PFAD=<Bau vor Roll-out 85> -> K1 rot (kein Reiter „Tickets“).
 // Rot-Nachweis 25.11.: APP_PFAD=<Bau mit Spalte „Eile“> -> K2, K3 (Prio), K10 rot.
+// Rot-Nachweis 30.11.: APP_PFAD=<Bau vom 25.11., eine Liste> -> K2 (Blöcke), K3 (Person), K12, K13, K14 rot.
 const UMG = require("../umgebung"); // Repo-Ort, App-Datei, Browser (Roll-out 73)
 const { chromium } = require("playwright-core");
 const { spawn } = require("child_process");
@@ -96,10 +106,11 @@ let kind = null;
   await zeile(sofort.nr).waitFor({ timeout: 8000 });
   const reihenfolge = await p.locator("tr[data-ticket]").evaluateAll((z) => z.map((x) => x.dataset.ticket));
   const meldeAdresse = await p.locator("[data-tickets-meldeadresse]").innerText();
-  ok("(K2) Beide Meldungen da, die neueste oben; Melde-Adresse genannt", reihenfolge.length === 2 && reihenfolge[0] === zeit.nr && meldeAdresse === B + "/melden", reihenfolge.join(",") + " | " + meldeAdresse);
-  const spalten = await p.locator("[data-tickets] thead th").evaluateAll((z) => z.map((x) => x.textContent.trim()));
-  const tabellenText = (await p.locator("[data-tickets] tbody").innerText()).replace(/\s+/g, " ");
-  ok("(K2) Keine Spalte „Eile“, keine Eile-Marke in den Zeilen", spalten.length === 5 && !spalten.some((s) => /eile/i.test(s)) && !/Sofort|Diese Woche|Wenn Zeit ist/.test(tabellenText), spalten.join(" | "));
+  const imNeuBlock = await p.locator('[data-tickets-block="neu"] tr[data-ticket]').evaluateAll((z) => z.map((x) => x.dataset.ticket));
+  const arbeitBlock = (await p.locator('[data-tickets-block="arbeit"]').count()) === 1 ? (await p.locator('[data-tickets-block="arbeit"]').innerText()).replace(/\s+/g, " ") : "(kein Block)";
+  ok("(K2) Block „Neu – zu verteilen“ mit beiden Meldungen, die älteste oben; Block „In Arbeit“ leer; Melde-Adresse genannt", reihenfolge.length === 2 && imNeuBlock.join() === [sofort.nr, zeit.nr].join() && /Niemand hat gerade ein Ticket/.test(arbeitBlock) && meldeAdresse === B + "/melden", imNeuBlock.join(",") + " | " + arbeitBlock.slice(0, 60));
+  const tabellenText = (await p.locator("[data-tickets]").innerText()).replace(/\s+/g, " ");
+  ok("(K2) Kein Wort von der Eile im Reiter", !/Eile|Sofort|Diese Woche|Wenn Zeit ist/.test(tabellenText), tabellenText.slice(0, 80));
 
   /* (K3) */
   await zeile(sofort.nr).locator("select[data-ticket-annehmen]").selectOption("Test Person");
@@ -109,6 +120,10 @@ let kind = null;
   const todo = alle.find((e) => e.category === "TODO" && e.id === s1.todoId);
   ok("(K3) Server: angenommen, zuständig Test Person, To-do-Kennung, Verlauf nennt „Chef“", s1.stand === "angenommen" && s1.zustaendig === "Test Person" && /^todo-/.test(s1.todoId) && s1.verlauf.slice(-1)[0].wer === "Chef", JSON.stringify(s1.verlauf.slice(-1)[0]));
   ok("(K3) App: To-do mit derselben Kennung, Nummer im Titel, Person, ohne Prio, Melder in der Bemerkung", !!todo && todo.name === `Ticket ${sofort.nr}: Band steht` && todo.wer === "Test Person" && todo.prio === "" && todo.ticketNr === sofort.nr && todo.status === "offen" && /Gemeldet von K\. Muster \(Glasur\)/.test(todo.bemerkung) && /seit der Spätschicht/.test(todo.bemerkung), todo ? todo.name : "kein To-do");
+
+  const personenK3 = await p.locator("[data-tickets-person]").evaluateAll((z) => z.map((x) => x.textContent));
+  const unterPerson = await p.locator('[data-tickets-block="arbeit"] tr[data-ticket]').evaluateAll((z) => z.map((x) => x.dataset.ticket));
+  ok("(K3) Das angenommene Ticket steht im Block „In Arbeit“ unter „Test Person · 1“, nicht mehr bei „Neu“", personenK3.join("|") === "Test Person · 1" && unterPerson.join() === sofort.nr && (await p.locator(`[data-tickets-block="neu"] tr[data-ticket="${sofort.nr}"]`).count()) === 0, personenK3.join("|") + " / " + unterPerson.join());
 
   /* (K4) */
   await zeile(zeit.nr).locator('[data-ticket-tu="frage"]').click();
@@ -177,6 +192,75 @@ let kind = null;
   ok("(K10) Ohne Server-Adresse: Hinweis mit Eingabefeld (Verwalter), kein einziger Abruf nach außen", (await po.locator("[data-tickets-adresse]").count()) === 1 && aussen.length === 0, aussen.join(", "));
   ok("(K10) Adressfeld vorbelegt, „Merken“ bedienbar - und trotzdem kein Abruf, solange niemand klickt", vorbelegt === "http://v-btacockpit-1:8765" && merkenBedienbar && aussen.length === 0, vorbelegt + " | Merken: " + merkenBedienbar);
   await ctxO.close();
+
+  /* (K12) Alter und rote Markierung - in einem eigenen Fenster, dessen Uhr vier Tage vorgeht */
+  const probe = (await post("/api/scheurich/tickets", { art: "Strom / Licht", ort: "Polyprint", text: "Test", melder: "P. Beispiel", abteilung: "Beschichtung" }, { "X-BTA-Melder": KA })).k.ticket;
+  await p.getByRole("button", { name: "↻ Aktualisieren" }).click();
+  await zeile(probe.nr).waitFor({ timeout: 10000 });
+  const alterHeute = (await zeile(probe.nr).locator("[data-ticket-alter]").count()) === 1 ? await zeile(probe.nr).locator("[data-ticket-alter]").innerText() : "(fehlt)";
+  const ctxA = await browser.newContext({ viewport: { width: 1500, height: 950 } });
+  const pa = await ctxA.newPage();
+  await pa.addInitScript(() => { const Echt = Date; const VOR = 4 * 86400000; class Spaeter extends Echt { constructor(...a) { if (a.length === 0) super(Echt.now() + VOR); else super(...a); } static now() { return Echt.now() + VOR; } } window.Date = Spaeter; });
+  await pa.addInitScript(vorbereiten(), "Chef");
+  await pa.goto(APP + "?ticketserver=" + encodeURIComponent(B));
+  await pa.locator('button[data-hauptbereich="TICKETS"]').click({ timeout: 10000 });
+  await pa.locator(`tr[data-ticket="${probe.nr}"]`).waitFor({ timeout: 10000 });
+  const alt = async (nr) => { const z = pa.locator(`tr[data-ticket="${nr}"]`); return { text: (await z.locator("[data-ticket-alter]").count()) === 1 ? await z.locator("[data-ticket-alter]").innerText() : "(fehlt)", liegt: await z.getAttribute("data-ticket-liegt") }; };
+  const altProbe = await alt(probe.nr), altSofort = await alt(sofort.nr);
+  const liegen = (await pa.locator("[data-tickets-liegen]").count()) === 1 ? await pa.locator("[data-tickets-liegen]").innerText() : "(fehlt)";
+  ok("(K12) Alter je Zeile: heute „seit heute“ ohne Rot; vier Tage später „seit 4 Tagen“ und rot - aber nur das Unverteilte", alterHeute === "seit heute" && (await zeile(probe.nr).getAttribute("data-ticket-liegt")) == null && altProbe.text === "seit 4 Tagen" && altProbe.liegt === "ja" && altSofort.text === "seit 4 Tagen" && altSofort.liegt == null && /davon 1 seit 3 Tagen oder länger/.test(liegen), `${alterHeute} | ${JSON.stringify(altProbe)} | ${JSON.stringify(altSofort)} | ${liegen}`);
+  await ctxA.close();
+
+  /* (K13) Verwerfen */
+  const kannV = (await zeile(probe.nr).locator("[data-ticket-verwerfen]").count()) === 1;
+  let pv = null, inVerworfen = "", zurueck = null, zahlNachV = "?";
+  if (kannV) {
+    await zeile(probe.nr).locator("[data-ticket-verwerfen]").click();
+    await zeile(probe.nr).locator("[data-ticket-verwerfen-grund]").selectOption("Doppelt gemeldet");
+    await zeile(probe.nr).locator("[data-ticket-verwerfen-ok]").click();
+    await p.waitForFunction((nr) => !document.querySelector(`tr[data-ticket="${nr}"]`), probe.nr, { timeout: 10000 });
+    pv = await amServer(probe.nr);
+    zahlNachV = (await p.locator('[data-hauptbereich-zahl="TICKETS"]').count()) === 0 ? "keine" : await p.locator('[data-hauptbereich-zahl="TICKETS"]').innerText();
+    await p.locator('[data-tickets-filter="verworfen"]').click();
+    inVerworfen = (await zeile(probe.nr).innerText()).replace(/\s+/g, " ");
+    await zeile(probe.nr).locator('[data-ticket-tu="neu"]').click();
+    await p.waitForFunction((nr) => !document.querySelector(`tr[data-ticket="${nr}"]`), probe.nr, { timeout: 10000 });
+    zurueck = await amServer(probe.nr);
+    await p.locator('[data-tickets-filter="offen"]').click();
+    // für die folgenden Prüfungen wieder aus dem Weg
+    await post(`/api/scheurich/tickets/${probe.nr}`, { stand: "verworfen", grund: "Probe / Test", wer: "Chef" });
+    await p.getByRole("button", { name: "↻ Aktualisieren" }).click();
+  }
+  ok("(K13) Verwerfen mit Grund: am Server verworfen, zählt nicht mehr (rote Zahl weg), steht unter „Verworfen“ mit Grund; „Zurückholen“ macht es wieder neu", kannV && pv && pv.stand === "verworfen" && pv.grund === "Doppelt gemeldet" && pv.verlauf.slice(-1)[0].wer === "Chef" && zahlNachV === "keine" && /Grund: Doppelt gemeldet/.test(inVerworfen) && /Zurückholen/.test(inVerworfen) && zurueck && zurueck.stand === "neu" && !("grund" in zurueck), kannV ? `${pv && pv.stand} | Zahl ${zahlNachV} | ${inVerworfen.slice(0, 70)} | ${zurueck && zurueck.stand}` : "kein „Verwerfen …“ in der Zeile");
+
+  /* (K14) To-do abgehakt -> Ticket zu */
+  const auto = (await post("/api/scheurich/tickets", { art: "Gebäude", ort: "Zentrale", text: "Heizkörper kalt", melder: "R. Leiter", abteilung: "BTA" }, { "X-BTA-Melder": KA })).k.ticket;
+  await p.getByRole("button", { name: "↻ Aktualisieren" }).click();
+  await zeile(auto.nr).waitFor({ timeout: 10000 });
+  await zeile(auto.nr).locator("select[data-ticket-annehmen]").selectOption("Zweite Kraft");
+  await p.waitForFunction((nr) => { const z = document.querySelector(`tr[data-ticket="${nr}"]`); return z && z.dataset.ticketStand === "angenommen" && z.querySelector("[data-ticket-todo]"); }, auto.nr, { timeout: 10000 });
+  await zeile(auto.nr).locator("[data-ticket-todo]").click(); // springt zu Berichte / To-do, der Dialog geht auf
+  await p.getByRole("dialog", { name: "To-do bearbeiten" }).getByRole("button", { name: "Schließen" }).click();
+  await p.getByRole("button", { name: `To-do Ticket ${auto.nr}: Heizkörper kalt abhaken` }).click(); // so hakt die Person es ab
+  let a1 = null;
+  for (let i = 0; i < 40; i++) { a1 = await amServer(auto.nr); if (a1.stand === "erledigt") break; await new Promise((r) => setTimeout(r, 250)); }
+  await p.locator('button[data-hauptbereich="TICKETS"]').click();
+  const hinweisZu = (await p.locator("[data-tickets-selbstzu]").count()) === 1 ? await p.locator("[data-tickets-selbstzu]").innerText() : "(kein Hinweis)";
+  ok("(K14) To-do abgehakt: das Ticket ist am Server erledigt, der Verlauf nennt „Chef (To-do abgehakt)“, der Reiter sagt es", a1 && a1.stand === "erledigt" && a1.verlauf.slice(-1)[0].wer === "Chef (To-do abgehakt)" && new RegExp(`Ticket ${auto.nr} wurde damit geschlossen`).test(hinweisZu), `${a1 && a1.stand} | ${a1 && a1.verlauf.slice(-1)[0].wer} | ${hinweisZu.slice(0, 70)}`);
+  await p.locator('[data-tickets-filter="erledigt"]').click();
+  let a2 = null;
+  if ((await zeile(auto.nr).count()) === 1) {
+    await zeile(auto.nr).locator('[data-ticket-tu="neu"]').click(); // „Wieder öffnen“ - das To-do bleibt abgehakt
+    await p.waitForFunction((nr) => !document.querySelector(`tr[data-ticket="${nr}"]`), auto.nr, { timeout: 10000 });
+    await p.locator('[data-tickets-filter="offen"]').click();
+    await p.getByRole("button", { name: "↻ Aktualisieren" }).click();
+    await p.waitForTimeout(1500);
+    await p.getByRole("button", { name: "↻ Aktualisieren" }).click();
+    await p.waitForTimeout(700);
+    a2 = await amServer(auto.nr);
+  }
+  await p.locator('[data-tickets-filter="offen"]').click();
+  ok("(K14) Von Hand wieder geöffnet: bleibt offen, obwohl das To-do noch abgehakt ist", !!a2 && a2.stand === "angenommen", a2 ? a2.stand : "nicht unter „Erledigt“ gefunden");
 
   /* (K11) */
   await new Promise((r) => { kind.once("exit", r); kind.kill(); });

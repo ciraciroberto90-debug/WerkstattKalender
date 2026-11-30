@@ -213,10 +213,12 @@ function ticketPruefen(a, kennung) {
     text: feld("text", a && a.text, 2000, true, "Was los ist"),
     melder: feld("melder", a && a.melder, 60, true, "Name"),
     abteilung: feld("abteilung", a && a.abteilung, 60, true, "Abteilung"),
+    // Keine Pflicht mehr (0.7.1): Die Melde-Seite fragt seit dem 25.11. nicht mehr
+    // nach der Eile (Roberto: „wie eilig muss weg“). Kommt ein gültiger Wert mit
+    // (ältere Seite), bleibt er am Ticket stehen; sonst ist das Feld leer.
     eile: TICKET_EILE.includes(a && a.eile) ? a.eile : "",
     kennung,
   };
-  if (!t.eile) fehlt.push("Wie eilig fehlt");
   if (!TICKET_KENNUNG.test(kennung)) fehlt.push("Kennung des Browsers fehlt (Seite neu laden)");
   let foto = null;
   if (a && a.foto) { foto = ticketFotoLesen(a.foto); if (foto.fehler) fehlt.push(foto.fehler); else t.fotoEndung = foto.endung; }
@@ -497,7 +499,9 @@ function starten(einstellungen, { still = false } = {}) {
       if (req.method === "GET") {
         if (TICKET_KENNUNG.test(kennung)) return json(res, 200, { tickets: st.db.ticketsLesen({ kennung }) });
         if (!werkstattDarf(req)) return abgewiesen();
-        return json(res, 200, { tickets: st.db.ticketsLesen(), zahlen: st.db.ticketsZaehlen() });
+        // kann: was dieser Dienst über 0.7.0 hinaus beherrscht. Das Cockpit zeigt
+        // „Verwerfen“ nur, wenn es hier steht - ein älterer Dienst wiese den Stand ab.
+        return json(res, 200, { tickets: st.db.ticketsLesen(), zahlen: st.db.ticketsZaehlen(), kann: ["verwerfen"] });
       }
       if (req.method === "POST") {
         const adresse = String(req.socket.remoteAddress || "?");
@@ -521,7 +525,7 @@ function starten(einstellungen, { still = false } = {}) {
             ticket = st.db.ticketAendern(ticket.nr, { fotoEntfernt: true, wer: "Dienst" }) || ticket;
           }
         }
-        log.info(`${st.id}: Ticket ${ticket.nr} von ${ticket.melder} (${ticket.abteilung}), ${ticket.art}, Eile ${ticket.eile}${ticket.foto ? ", mit Foto" : ""}`);
+        log.info(`${st.id}: Ticket ${ticket.nr} von ${ticket.melder} (${ticket.abteilung}), ${ticket.art}${ticket.eile ? ", Eile " + ticket.eile : ""}${ticket.foto ? ", mit Foto" : ""}`);
         return json(res, 200, { ticket, ...(fotoFehler ? { fotoFehler } : {}) });
       }
       return json(res, 405, { fehler: "Tickets: nur GET und POST" });
@@ -559,7 +563,7 @@ function starten(einstellungen, { still = false } = {}) {
       const a = await koerperLesen(req, 64 * 1024);
       const kurz = (w, max) => (w == null ? null : String(w).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max));
       try {
-        const t = st.db.ticketAendern(nr, { stand: a.stand == null ? null : String(a.stand), zustaendig: kurz(a.zustaendig, 60), antwort: kurz(a.antwort, 2000), todoId: kurz(a.todoId, 200), wer: kurz(a.wer, 60), basisGeaendert: a.basisGeaendert });
+        const t = st.db.ticketAendern(nr, { stand: a.stand == null ? null : String(a.stand), zustaendig: kurz(a.zustaendig, 60), antwort: kurz(a.antwort, 2000), todoId: kurz(a.todoId, 200), wer: kurz(a.wer, 60), grund: kurz(a.grund, 120), basisGeaendert: a.basisGeaendert });
         if (!t) return json(res, 404, { fehler: "Ticket nicht gefunden" });
         log.info(`${st.id}: Ticket ${nr} -> ${t.stand}${t.zustaendig ? " (" + t.zustaendig + ")" : ""} von ${a.wer || "?"}`);
         return json(res, 200, { ticket: t });
@@ -806,7 +810,7 @@ function starten(einstellungen, { still = false } = {}) {
   });
 }
 
-const FASSUNG = "0.7.0"; // 0.7.0 = Tickets: Melde-Seite /melden, eigene Tabelle, Werkstatt-Liste; Status-Seite filtert Fehler beim Lesen (24.11.) · 0.2.x = Etappe B (Import); 0.3.0 = Etappe C: Werkstatt-Schlüssel, Fotos über den Server, letzte Sicherung aus dem Ordner (30.09.); 0.4.0 = Excel-Quellen auf dem Server (02.10.); 0.5.0 = Briefkasten-Abholer (06.10.); 0.6.0 = automatisches Einsortieren aus dem Briefkasten (07.10.); 0.6.1 = Marke statt Liste im Takt (Cloudflare-Kontingent, 08.10.)
+const FASSUNG = "0.7.1"; // 0.7.1 = Tickets: Stand „verworfen“ mit Grund, Eile keine Pflicht mehr, Liste nennt „kann“ (30.11.) · 0.7.0 = Tickets: Melde-Seite /melden, eigene Tabelle, Werkstatt-Liste; Status-Seite filtert Fehler beim Lesen (24.11.) · 0.2.x = Etappe B (Import); 0.3.0 = Etappe C: Werkstatt-Schlüssel, Fotos über den Server, letzte Sicherung aus dem Ordner (30.09.); 0.4.0 = Excel-Quellen auf dem Server (02.10.); 0.5.0 = Briefkasten-Abholer (06.10.); 0.6.0 = automatisches Einsortieren aus dem Briefkasten (07.10.); 0.6.1 = Marke statt Liste im Takt (Cloudflare-Kontingent, 08.10.)
 
 /* Import-Nachweis: eingelesene Datei gegen den Export aus der Datenbank.
    Einträge Feld für Feld (JSON-Text je id), Löschliste nach Kennung, Konfig je
