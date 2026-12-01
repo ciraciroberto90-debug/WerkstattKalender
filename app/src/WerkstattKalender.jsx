@@ -2043,7 +2043,9 @@ function normalisiereMonitor(roh) {
    Roberto will das als Verwalter selbst bestimmen - je Bereich, ob eine
    Gruppe ihn gar nicht sieht, nur ansieht oder bearbeitet. Die Matrix liegt
    in der GEMEINSAMEN Datei (config.rechte), gilt also auf jedem Rechner.
-   Der Verwalter selbst ist nie eingeschränkt - sonst könnte er sich aussperren.
+   Der Verwalter ist von den Gruppen-Spalten nie eingeschränkt - sonst könnte er
+   sich aussperren. Seit dem 01.12. kann er einen BEREICH für die Verwalter selbst
+   ausblenden (eigene Spalte, siehe normalisiereRechte); Aktionen nie.
    Stufen: "aus" (Bereich ausgeblendet) · "sehen" (nur ansehen) · "bearbeiten".
    Bei Aktionen (Drucken, Datensicherung, Zahnrad, Melden, Monitor) heißt
    "sehen" schlicht "erlaubt" - es gibt dort nichts zu bearbeiten.
@@ -2131,6 +2133,18 @@ function normalisiereRechte(roh) {
       out[gruppe][key] = s;
     }
   }
+  /* Verwalter (01.12., Roberto zur Zeiterfassung: „bitte auch für Verwalter
+     ausblenden“): Der Verwalter darf weiter alles - er kann aber einen BEREICH,
+     den in der Werkstatt niemand braucht, auch für sich und die anderen Verwalter
+     abschalten. Gespeichert wird nur „aus“; ohne Eintrag gilt wie bisher „alles“.
+     Aktionen (Zahnrad, Datensicherung, Monitor …) lassen sich so NICHT abschalten -
+     sonst sperrte er sich aus und käme an diese Tabelle nicht mehr heran.
+     Ältere Fassungen kennen die Gruppe nicht und lassen sie beim Speichern der
+     Einstellungen weg: dann ist der Bereich für Verwalter wieder sichtbar, mehr
+     passiert nicht. */
+  const v = roh && roh.verwalter && typeof roh.verwalter === "object" ? roh.verwalter : {};
+  out.verwalter = {};
+  for (const [key, , , art] of RECHTE_BEREICHE) if (art === "bereich" && v[key] === "aus") out.verwalter[key] = "aus";
   return out;
 }
 
@@ -3962,6 +3976,9 @@ function App() {
   // Leser-Vorgabe, Drucken bleibt wie vor dem 24.09. erlaubt.
   const stufeRoh = (key) => {
     if (rechteGruppe) return rechte[rechteGruppe][key];
+    // Vom Verwalter für sich selbst abgeschalteter Bereich (01.12.) - gilt für alle,
+    // die ohne Gruppe laufen, auch im Schreibschutz.
+    if (rechte.verwalter && rechte.verwalter[key] === "aus") return "aus";
     if (readerMode) return RECHTE_STANDARD.leser[key];
     return NUR_VERWALTER_AKTIONEN.includes(key) ? "sehen" : RECHTE_STANDARD.bearbeiter[key];
   };
@@ -18761,7 +18778,7 @@ function App() {
               <div className="text-xs font-bold uppercase mb-1 pt-3 border-t" style={{ color: "#5B6572", borderColor: "#E2E4E7" }}>Rechte der Benutzergruppen – für alle Rechner</div>
               <div className="text-xs mb-3" style={{ color: "#8A9099" }}>
                 Je Bereich: <strong>ausgeblendet</strong> (der Reiter fehlt), <strong>nur ansehen</strong> oder <strong>bearbeiten</strong>.
-                Der Verwalter darf immer alles. Ein Leser bleibt Nur-Leser – nur Störberichte darf er laut Grundregel
+                Der Verwalter darf alles – einen Bereich, den niemand braucht, kann er in seiner Spalte auch für die Verwalter ausblenden. Ein Leser bleibt Nur-Leser – nur Störberichte darf er laut Grundregel
                 schreiben (eigene Datei). Wer am Laufwerk kein Schreibrecht hat, sieht trotz „bearbeiten" nur an.
                 {!benutzerAktiv && <> <strong>Noch ohne Wirkung:</strong> Es sind keine Benutzer angelegt (oben in diesem Reiter).</>}
               </div>
@@ -18785,7 +18802,22 @@ function App() {
                         <span className="block text-sm font-bold" style={{ color: "#22262B" }}>{name}</span>
                         <span className="block text-[11px]" style={{ color: "#8A9099" }}>{text}</span>
                       </span>
-                      <span className="text-xs font-bold" style={{ color: "#1F7A3D" }}>{art === "aktion" ? "erlaubt" : "bearbeiten"}</span>
+                      {art === "aktion" ? (
+                        <span className="text-xs font-bold" style={{ color: "#1F7A3D" }}>erlaubt</span>
+                      ) : (
+                        /* Der Verwalter darf alles - einen Bereich, den niemand braucht, kann er hier
+                           aber auch für sich und die anderen Verwalter ausblenden (01.12.). */
+                        <select
+                          value={rechte.verwalter && rechte.verwalter[key] === "aus" ? "aus" : "bearbeiten"}
+                          aria-label={`Verwalter: ${name}`}
+                          onChange={(e) => setze("verwalter", e.target.value)}
+                          className="text-xs font-bold px-1.5 py-1 rounded border"
+                          style={{ borderColor: "#D7DCE1", color: farbe(rechte.verwalter && rechte.verwalter[key] === "aus" ? "aus" : "bearbeiten"), backgroundColor: "white" }}
+                        >
+                          <option value="bearbeiten">bearbeiten</option>
+                          <option value="aus">ausgeblendet</option>
+                        </select>
+                      )}
                       {["bearbeiter", "leser"].map((gruppe) => {
                         const opts = optionen(gruppe);
                         const wert = rechte[gruppe][key];

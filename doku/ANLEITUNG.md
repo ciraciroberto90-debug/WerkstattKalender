@@ -325,7 +325,12 @@ dürfen: **ausgeblendet** (der Reiter fehlt), **nur ansehen** oder
 Zeiterfassung, TPM, Pinnwand, Linkstreifen und Aufnahme (Leser: aus –
 Sortieren schreibt immer). Aktionen (Drucken,
 Werkstatt-Monitor, Datensicherung, Zahnrad, Störung melden) sind je Gruppe
-gesperrt oder erlaubt. Der Verwalter selbst ist nie eingeschränkt. Ein Leser
+gesperrt oder erlaubt. Der Verwalter ist durch die Spalten der Gruppen nie
+eingeschränkt. Seit dem 01.12. hat er eine eigene Spalte: Einen **Bereich**,
+den in der Werkstatt niemand braucht (z. B. Zeiterfassung), kann er dort auch
+**für die Verwalter ausblenden** – an derselben Stelle wieder einschalten.
+Aktionen (Zahnrad, Datensicherung, Monitor) lassen sich so nicht abschalten,
+der Verwalter kann sich also nicht aussperren. Ein Leser
 bleibt Nur-Leser (Höchststufe „nur ansehen"); die eine Ausnahme sind
 Störberichte, die laut Grundregel auch Leser schreiben dürfen. Die Matrix liegt
 in der gemeinsamen Datei und gilt beim nächsten Abgleich auf jedem Rechner.
