@@ -84,7 +84,7 @@ const stoer = [{ id: "s1", nr: 401, date: HEUTE, schicht: "Früh", anlage: "TS48
     await p.locator('button[aria-label="Verwalten"]').click(); await p.waitForTimeout(300);
     await p.getByRole("button", { name: "Personalisieren", exact: true }).click(); await p.waitForTimeout(300);
     ok("(B5) Zahnrad: Liste „Bausteine“ mit Breite je Baustein, Tagesliste steht auf 6 / 12",
-      (await p.locator('[role="list"][aria-label="Bausteine"] [role="listitem"]').count()) === 6 && (await p.locator('select[aria-label="Breite Tagesliste"]').inputValue()) === "6");
+      (await p.locator('[role="list"][aria-label="Bausteine"] [role="listitem"]').count()) === 7 /* seit Roll-out 92 mit „Morgenrunde-Kacheln“ */ && (await p.locator('select[aria-label="Breite Tagesliste"]').inputValue()) === "6");
     await p.locator('button[aria-label="Übersicht direkt anordnen"]').click(); await p.waitForTimeout(600);
     // Der Speicher wird beim Lesen nicht umgeschrieben - erst die erste Änderung
     // (hier: Tagesliste hin und zurück) legt die übersetzten Bausteine ab.
@@ -93,7 +93,7 @@ const stoer = [{ id: "s1", nr: 401, date: HEUTE, schicht: "Früh", anlage: "TS48
     await p.locator('button[aria-label="Tagesliste nach vorn"]').click(); await p.waitForTimeout(300);
     const lay1 = await layoutVon(p);
     ok("(B1) Übersetzt: kennzahlen 12 · heuteDa 12 · stoerungen 12 · tagesliste 6 · pinnwand 6 · einkauf 12 (aus), Abschnitts-Folge bleibt lesbar",
-      !!lay1.bausteine && bs(lay1) === "kennzahlen:12,heuteDa:12,stoerungen:12,tagesliste:6,pinnwand:6,einkauf:12" && lay1.reihenfolge.join(",") === "kennzahlen,heuteDa,stoerungen,hauptzeile,unten", lay1.bausteine ? bs(lay1) : "keine Bausteine");
+      !!lay1.bausteine && bs(lay1) === "kennzahlen:12,heuteDa:12,stoerungen:12,tagesliste:6,pinnwand:6,einkauf:12,morgenrunde:12" /* Roll-out 92: neuer Baustein hinten, aus */ && lay1.bloecke.morgenrunde === false && lay1.reihenfolge.join(",") === "kennzahlen,heuteDa,stoerungen,hauptzeile,unten", lay1.bausteine ? bs(lay1) : "keine Bausteine");
 
     /* (B3) Ecke ziehen */
     const griffe = await p.locator("[data-groesse-griff]").evaluateAll((els) => els.map((e) => e.getAttribute("data-groesse-griff")));

@@ -9,6 +9,7 @@ import * as eingangsordner from "./eingangsordner.js";
 import { pruefeUmschaltDatei } from "./server-client.js";
 import { fortschreibenFuer, vorlageKurz } from "./schichtmuster.js";
 import { useTickets, TicketAnsicht } from "./tickets.jsx";
+import { Morgenrunde } from "./morgenrunde.jsx";
 
 const WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
@@ -2171,8 +2172,12 @@ const UEBERSICHT_BAUSTEINE = [
   // Neu und deshalb AUS, bis sie jemand anschaltet - ein Update darf keine
   // neue Kachel auf bestehende Rechner zaubern.
   ["einkauf", "Technischer Einkauf", "Bedarf, Bestellungen, Lieferungen – aus den Störberichten"],
+  // Roll-out 92 (Roberto 02.12.): die Kacheln für die Morgenrunde - sechs
+  // kleine, zwei große, ein Klick bis zu den Störberichten der letzten
+  // Schichten (morgenrunde.jsx). Ebenfalls neu und deshalb AUS.
+  ["morgenrunde", "Morgenrunde-Kacheln", "OEE, PitStop, Unfälle, Besetzung – und zwei große Kacheln zu den Störberichten"],
 ];
-const UEBERSICHT_BAUSTEINE_NEU_AUS = ["einkauf"];
+const UEBERSICHT_BAUSTEINE_NEU_AUS = ["einkauf", "morgenrunde"];
 // Die großen Abschnitte lassen sich in der Reihenfolge tauschen. Die
 // Kennzahlen-Kacheln bilden eine Reihe, Tagesliste und Pinnwand eine Zeile.
 // "unten" ist die Whiteboard-Zeile: Pinnwand, Einkauf und Heute da
@@ -2195,6 +2200,7 @@ const UEBERSICHT_ABSCHNITTE = [
 const BAUKASTEN_BEREICHE = [
   ["kennzahlen", "Kennzahlen-Reihe"], ["heuteDa", "Heute da"], ["stoerungen", "Offene Störungen"],
   ["tagesliste", "Tagesliste"], ["pinnwand", "Pinnwand"], ["einkauf", "Technischer Einkauf"],
+  ["morgenrunde", "Morgenrunde-Kacheln"],
 ];
 const BAUSTEIN_BREITEN = [3, 4, 6, 8, 9, 12];
 const BAUSTEIN_MIN = 3, BAUSTEIN_MAX = 12;
@@ -2255,6 +2261,13 @@ const UEBERSICHT_VORLAGEN = [
       bausteine: [{ id: "kennzahlen", breite: 12 }, { id: "tagesliste", breite: 12 }, { id: "stoerungen", breite: 12 }, { id: "pinnwand", breite: 4 }, { id: "einkauf", breite: 4 }, { id: "heuteDa", breite: 4 }] }],
   ["morgenrunde", "Morgenrunde", "Störungen ganz oben, dann wer da ist, Kennzahlen und Tagesliste – ohne Hinweisleisten und Links.",
     { aus: ["neuigkeiten", "rueckblick", "geburtstag", "oee", "links"], reihenfolge: ["stoerungen", "heuteDa", "kennzahlen", "hauptzeile"] }],
+  /* Roll-out 92 (Roberto 02.12.): die Darstellung für die Morgenrunde des
+     Betriebsleiters - NUR der Baustein "morgenrunde", alles andere aus. Die
+     ältere Vorlage "Morgenrunde" darüber bleibt, wie sie ist: Rechner, die sie
+     gewählt haben, sollen nach dem Update nicht anders aussehen. */
+  ["morgenkacheln", "Morgenrunde – Kacheln", "Für die Runde am Morgen: oben sechs kleine Kacheln (OEE, PitStop, Unfälle, meiste Störungen, Besetzung), darunter zwei große – Störungen offen und Störungen der letzten drei Schichten. Ein Klick öffnet die Berichte.",
+    { aus: ["neuigkeiten", "rueckblick", "geburtstag", "zahlen", "quote", "oee", "uhr", "heuteDa", "stoerungen", "tagesliste", "pinnwand", "links"], an: ["morgenrunde"], reihenfolge: ["kennzahlen", "heuteDa", "stoerungen", "hauptzeile"],
+      bausteine: [{ id: "morgenrunde", breite: 12 }] }],
   ["leitstand", "Leitstand", "Nur Zahlen: Kennzahlen, Quote, OEE, Uhr und die offenen Störungen – keine Tagesliste, keine Pinnwand.",
     { aus: ["neuigkeiten", "rueckblick", "geburtstag", "heuteDa", "tagesliste", "pinnwand", "links"], reihenfolge: ["kennzahlen", "stoerungen", "heuteDa", "hauptzeile"] }],
   ["planung", "Planung", "Tagesliste und Pinnwand groß, darüber die Kennzahlen – Störungen und Anwesenheit weiter unten.",
@@ -14252,6 +14265,81 @@ function App() {
            Zieh-Ecke, dieselben Pfeile wie an den Kacheln. Die Pinnwand steckt
            in derselben weißen Karte wie Einkauf und Heute da, damit die
            Köpfe in einer Zeile auf gleicher Höhe liegen. */
+        /* ---- Morgenrunde-Kacheln (Roll-out 92, Roberto 02.12.) ----
+           Hier wird nur gerechnet, gezeichnet wird in morgenrunde.jsx. Jede
+           kleine Kachel trägt EINE Überschrift und EINEN Wert; wohin der Klick
+           führt, folgt denselben Regeln wie bei den Kennzahlen-Kacheln
+           (kachelZiel): Was die Gruppe nicht sehen darf, hat kein Ziel - die
+           Kachel ist dann kein Knopf. Die Störberichte selbst (die zwei großen
+           Kacheln und „Meiste Störungen“) gibt es nur mit dem Recht auf den
+           Bereich Störungen, wie bei der roten Gedankenstütze. */
+        const morgenrundeBlock = zeig.morgenrunde && (() => {
+          const jetzt = new Date();
+          const tagKurz = (key, mitJahr) => new Date(key + "T12:00:00").toLocaleDateString("de-DE", mitJahr ? { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" } : { weekday: "short", day: "2-digit", month: "2-digit" });
+          const tagVor = (n) => { const d = addDays(today, -n); return dateKey(d.getFullYear(), d.getMonth(), d.getDate()); };
+          const stoerDarf = sichtbar("STOERUNGEN");
+          const tpmZiel = bearbeiten ? null : sichtbar("TPM") ? () => setView("MONAT") : null;
+          const klein = [];
+          /* OEE: „gestern“ steht nur da, wenn die Tabelle den gestrigen Tag
+             wirklich enthält. Sonst zeigt die Kachel den jüngsten Tag vor
+             heute und nennt ihn beim Datum - am Montag also den Freitag. */
+          const oeeTage = oeeStand.lage === "ok" ? (oeeStand.tagesReihe || []).filter((t) => t.oee != null && t.tag < todayKey) : [];
+          const oeeTag = oeeTage.find((t) => t.tag === tagVor(1)) || oeeTage[oeeTage.length - 1] || null;
+          klein.push({ id: "oee", oben: !oeeTag || oeeTag.tag === tagVor(1) ? "OEE gestern" : `OEE · ${tagKurz(oeeTag.tag)}`,
+            wert: oeeTag ? `${oeeTag.oee.toFixed(1).replace(".", ",")} %` : "–",
+            farbe: !oeeTag ? "#C4CBD2" : oeeTag.oee >= regeln.schwellen.oeeGruen ? "#1F7A3D" : oeeTag.oee >= regeln.schwellen.oeeGelb ? "#C97A2B" : "#B23A34",
+            titel: oeeTag ? `OEE am ${tagKurz(oeeTag.tag)}: Mittel der Tageszeilen der Excel-Tabelle` : oeeStand.lage === "ok" ? "Die OEE-Tabelle enthält keinen Tag vor heute" : "OEE ist auf diesem Rechner nicht eingerichtet oder nicht lesbar",
+            onKlick: !bearbeiten && oeeStand.lage === "ok" ? () => setOeeUebersichtOffen(true) : null });
+          /* PitStop heute und der nächste (dieselbe Regel wie im Schichtbericht,
+             Roberto 28.09.): heute = alle TPM-Termine des Tages, der nächste =
+             der erste OFFENE nach heute. */
+          const pit = entries.filter((e) => e.category === "TPM" && String(e.date) >= todayKey)
+            .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.name).localeCompare(String(b.name)));
+          const pitHeute = pit.filter((e) => String(e.date) === todayKey);
+          const pitNaechster = pit.find((e) => String(e.date) > todayKey && e.status === "open") || null;
+          klein.push({ id: "tpmHeute", oben: "PitStop heute", farbe: "#C97A2B",
+            wert: pitHeute.length === 0 ? "keiner" : pitHeute[0].name + (pitHeute.length > 1 ? ` +${pitHeute.length - 1}` : ""),
+            titel: pitHeute.length ? pitHeute.map((e) => e.name + (e.status === "done" ? " ✓" : "")).join(", ") : "Heute steht kein PitStop im Plan", onKlick: tpmZiel });
+          const inTagen = pitNaechster ? Math.round((new Date(pitNaechster.date + "T12:00:00") - new Date(todayKey + "T12:00:00")) / 86400000) : 0;
+          klein.push({ id: "tpmNaechster", oben: "Nächster PitStop", farbe: "#C97A2B",
+            wert: pitNaechster ? `${pitNaechster.name} · ${inTagen <= 6 ? new Date(pitNaechster.date + "T12:00:00").toLocaleDateString("de-DE", { weekday: "short" }) : formatDateDE(pitNaechster.date).slice(0, 6)}` : "keiner",
+            titel: pitNaechster ? `${pitNaechster.name} am ${tagKurz(pitNaechster.date)}` : "Kein offener PitStop nach heute geplant", onKlick: tpmZiel });
+          const jahr = todayKey.slice(0, 4);
+          const unfaelle = regeln.sicherheit.unfaelle.filter((u) => String(u.datum).startsWith(jahr + "-")).length;
+          klein.push({ id: "unfall", oben: `Unfälle ${jahr}`, wert: String(unfaelle), farbe: unfaelle > 0 ? "#B23A34" : "#1F7A3D",
+            titel: `BG-meldepflichtige Unfälle im Jahr ${jahr} (⚙ Regeln & Listen → Sicherheit)`,
+            onKlick: !bearbeiten && istVerwalter && !readerMode ? () => openSettings("regeln", "regeln-sicherheit") : null });
+          if (stoerDarf) {
+            // Die Anlage mit den meisten Störberichten der letzten 30 Tage.
+            const zaehler = new Map();
+            stoerungen.forEach((s) => { const t = String(s.date || "").slice(0, 10); if (t >= tagVor(30) && t <= todayKey && s.anlage) zaehler.set(s.anlage, (zaehler.get(s.anlage) || 0) + 1); });
+            const erste = [...zaehler.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || null;
+            klein.push({ id: "sorgenkind", oben: "Meiste Störungen", wert: erste ? erste[0] : "keine", farbe: erste ? "#B23A34" : "#C4CBD2",
+              titel: erste ? `${erste[0]}: ${erste[1]} Störberichte in den letzten 30 Tagen` : "Kein Störbericht in den letzten 30 Tagen",
+              // Der Klick öffnet die Störberichte und trägt die Anlage in die Suche ein -
+              // das Suchfeld dort zeigt sie an und lässt sich mit einem Klick leeren.
+              onKlick: bearbeiten ? null : () => { if (erste) setStoerSuche(erste[0]); setView("BERICHTE"); setBerichtTab("STOERUNGEN"); } });
+          }
+          klein.push({ id: "da", oben: "Werkstatt heute", wert: jetztInDerWerkstatt.spalten.map(([, , crew]) => crew.length).join(" · "), farbe: "#1E2761",
+            titel: "Besetzung heute: Früh · Spät · Nacht",
+            onKlick: !bearbeiten && sichtbar("SCHICHTPLAN") ? () => { setView("COCKPIT"); setCockpitTab("SCHICHTPLAN"); } : null });
+          // Eine Zeile je Störbericht - mehr steht erst nach dem Klick auf die Zeile.
+          const zeileAus = (s, neben) => ({ id: s.id, nr: stoerNrKurz(s), anlage: s.anlage || "—", teil: s.anlagenteil || "", neben, was: s.stoerung || "", ursache: s.ursache || "", getan: s.getan || "",
+            tun: s.offen ? String(s.nochZuTun || "").trim() : "", min: Math.max(0, Math.round(Number(s.ausfallzeit) || 0)), offen: !!s.offen, wer: s.melder || "" });
+          const seit = (s) => { const n = Math.round((new Date(todayKey + "T12:00:00") - new Date(String(stoerSchichtTag(s)).slice(0, 10) + "T12:00:00")) / 86400000); return Number.isNaN(n) ? "" : n <= 0 ? "seit heute" : n === 1 ? "seit gestern" : `seit ${n} Tagen`; };
+          // Die Uhrzeit ist die der MELDUNG (gemeldetAt) - wann die Störung begann, steht nirgends.
+          const gemeldet = (s) => { const g = s.gemeldetAt ? new Date(s.gemeldetAt) : null; return g && !Number.isNaN(g.getTime()) ? `gemeldet ${g.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}` : ""; };
+          const offene = stoerDarf ? stoerOffeneListe.map((s) => zeileAus(s, seit(s))) : [];
+          // Die letzten drei ABGESCHLOSSENEN Schichten, dieselbe Regel wie im
+          // Schichtbericht (stoerSchichtSlots) - hier in zeitlicher Folge, offene zuerst.
+          const schichten = stoerDarf ? [...stoerSchichtSlots(jetzt).slots].reverse().map((slot) => ({
+            schicht: slot.schicht, tagText: tagKurz(slot.datum),
+            zeilen: stoerungen.filter((x) => stoerSchichtTag(x) === slot.datum && x.schicht === slot.schicht)
+              .sort((a, b) => (b.offen === true) - (a.offen === true) || (Number(b.ausfallzeit) || 0) - (Number(a.ausfallzeit) || 0))
+              .map((s) => zeileAus(s, gemeldet(s))),
+          })) : [];
+          return <Morgenrunde datumText={tagKurz(todayKey, true)} klein={klein} zeigStoerungen={stoerDarf} offene={offene} schichten={schichten} />;
+        })();
         const bausteinInhalt = {
           kennzahlen: abschnitt.kennzahlen,
           heuteDa: heuteDaInhalt,
@@ -14259,12 +14347,14 @@ function App() {
           tagesliste: spalten.tagesliste,
           pinnwand: spalten.pinnwand ? <div className="rounded-xl px-4 py-3" style={{ backgroundColor: "white", border: "1px solid #E7EAEE" }}>{spalten.pinnwand}</div> : null,
           einkauf: einkaufBlock,
+          morgenrunde: morgenrundeBlock,
         };
         const bausteinTitel = Object.fromEntries(BAUKASTEN_BEREICHE);
         const bausteinAus = {
           kennzahlen: () => setUebersichtLayout({ ...uebersichtLayout, bloecke: { ...zeig, zahlen: false, quote: false, oee: false, uhr: false }, vorlage: "eigene" }),
           heuteDa: () => setzeBlock("heuteDa", false), stoerungen: () => setzeBlock("stoerungen", false),
           tagesliste: () => setzeBlock("tagesliste", false), pinnwand: () => setzeBlock("pinnwand", false), einkauf: () => setzeBlock("einkauf", false),
+          morgenrunde: () => setzeBlock("morgenrunde", false),
         };
         const bausteinIds = uebersichtLayout.bausteine.map((b) => b.id);
         const setBausteinIds = (ids) => setUebersichtLayout({ ...uebersichtLayout, bausteine: ids.map((id) => uebersichtLayout.bausteine.find((b) => b.id === id)).filter(Boolean), vorlage: "eigene" });
@@ -19164,6 +19254,8 @@ function App() {
                         {vorlageDerGruppe && <button onClick={() => schreibe(vorlageDerGruppe)} aria-label="Benutzer-Übersicht aus der Gruppe anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von der Gruppe übernehmen</button>}
                         <button onClick={() => schreibe(uebersichtLokal)} aria-label="Benutzer-Übersicht aus diesem Rechner anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von diesem Rechner übernehmen</button>
                         <button onClick={() => schreibe(normalisiereUebersichtLayout(null))} aria-label="Benutzer-Übersicht mit Standard anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Mit Standard anlegen</button>
+                        {/* Roll-out 92: die Morgenrunde-Darstellung für EINE Person (den Betriebsleiter) in einem Klick. */}
+                        <button onClick={() => schreibe(layoutAusVorlage("morgenkacheln"))} aria-label="Benutzer-Übersicht Morgenrunde-Kacheln anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Morgenrunde – Kacheln anlegen</button>
                       </div>
                     ) : !layout ? (
                       <div className="rounded border px-3 py-2 mb-2 text-xs" style={{ borderColor: "#E3CE8F", backgroundColor: "#FDF3E7", color: "#6B5000" }}>
@@ -19171,6 +19263,7 @@ function App() {
                         <button onClick={() => schreibe(uebersichtLokal)} aria-label="Vorlage aus diesem Rechner anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von diesem Rechner übernehmen</button>
                         <button onClick={() => schreibe(normalisiereUebersichtLayout(null))} aria-label="Vorlage mit Standard anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Mit Standard anlegen</button>
                         <button onClick={() => schreibe(layoutAusVorlage("whiteboard"))} aria-label="Vorlage Whiteboard anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Whiteboard anlegen</button>
+                        <button onClick={() => schreibe(layoutAusVorlage("morgenkacheln"))} aria-label="Vorlage Morgenrunde-Kacheln anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Morgenrunde – Kacheln anlegen</button>
                       </div>
                     ) : (<>
                       <table className="w-full text-xs" style={{ borderCollapse: "collapse" }} aria-label={`Kacheln ${ziel}`}>

@@ -345,8 +345,8 @@ an eingeschränkten Notizen ein kleines Schloss.
 **Übersicht je Rechner zusammenstellen (⚙ → Personalisieren, nur Verwalter).**
 Welche Bausteine die Übersicht zeigt und in welcher Reihenfolge, wird **je
 Rechner** gespeichert – der Morgenrunden-Rechner darf anders aussehen als der
-am Schreibtisch. Fünf Layout-Vorlagen (Standard, Morgenrunde, Leitstand,
-Planung, Schlank) als Einstieg, danach jeder Baustein einzeln an/aus
+am Schreibtisch. Layout-Vorlagen (Standard, Whiteboard, Morgenrunde,
+Morgenrunde – Kacheln, Leitstand, Planung, Schlank) als Einstieg, danach jeder Baustein einzeln an/aus
 (Hinweisleisten, Kennzahlen, TPM-Quote, OEE, Uhr, Heute da, offene Störungen,
 Tagesliste, Pinnwand, Linkstreifen) und die vier Abschnitte in der Reihenfolge
 tauschbar. „Auf Standard zurücksetzen" holt die gewohnte Übersicht zurück.
@@ -511,6 +511,30 @@ Störungen, nicht den Rest.
   Auswahl ein ✓; „Eigene Übersicht löschen“ stellt wieder die Gruppe ein.
   Einstellen kann nur der Verwalter. Ampel und Halbkreis lesen das Quoten-Ziel aus „Schwellen &
   Ziele"; ohne Ziel gilt grün ab 90 %, gelb ab 75 %.
+- **Morgenrunde – Kacheln (seit 02.12.):** Die Layout-Vorlage
+  **„Morgenrunde – Kacheln“** (⚙ → Personalisieren, auch im Anordnen-Modus
+  unter „Vorlage wählen“) zeigt auf der Übersicht nur das, was die Runde am
+  Morgen braucht. Oben sechs kleine Kacheln, jede mit einer Überschrift und
+  einem Wert: **OEE gestern** (aus der Excel-Tabelle; fehlt der gestrige Tag,
+  steht der jüngste Tag mit Datum da), **PitStop heute**, **Nächster PitStop**
+  (der erste offene nach heute), **Unfälle** des Jahres, **Meiste Störungen**
+  (Anlage mit den meisten Störberichten der letzten 30 Tage) und **Werkstatt
+  heute** (Köpfe Früh · Spät · Nacht). Darunter zwei große Kacheln:
+  **Störungen offen** und **Störungen · letzte 3 Schichten** – die letzten
+  drei abgeschlossenen Schichten wie im Schichtbericht, die laufende Schicht
+  zählt nicht. Ein Klick auf eine große Kachel öffnet die Berichte als Liste,
+  je Bericht eine Zeile (Anlage, „gemeldet hh:mm“ bzw. „seit … Tagen“,
+  Störung, rechts Ausfallzeit oder „offen“); ein Klick auf die Zeile zeigt
+  Ursache, Getan, „Noch zu tun“ und die Berichtsnummer. „‹ Zurück zur
+  Übersicht“ führt zu den Kacheln. Die kleinen Kacheln springen in ihren
+  Bereich (OEE-Übersicht, TPM-Plan, Störberichte der Anlage, Schichtplan;
+  Unfälle nur für den Verwalter ins ⚙). Eine Kachel ohne Pfeil hat kein Ziel.
+  Für **eine Person** (z. B. den Betriebsleiter): ⚙ → Personalisieren →
+  „Benutzer …“ → Name wählen → **„Morgenrunde – Kacheln anlegen“**; für eine
+  Gruppe derselbe Knopf im Gruppen-Reiter. Wer den Bereich Störungen nicht
+  sehen darf, sieht die zwei großen Kacheln nicht. Einzeln zuschalten lässt
+  sich der Baustein auch in jeder anderen Übersicht („+ Morgenrunde-Kacheln“
+  im Anordnen-Modus). Die ältere Vorlage „Morgenrunde“ gibt es weiter.
 - **Whiteboard-Übersicht (Robertos Tafel vom 23.09.):** Die Layout-Vorlage
   **„Whiteboard"** (⚙ → Personalisieren, auch im Anordnen-Modus unter „Vorlage
   wählen") baut die Übersicht wie die Tafel aus dem Meeting: oben fünf

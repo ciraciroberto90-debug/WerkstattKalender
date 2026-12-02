@@ -221,3 +221,28 @@ html.wk-nacht img { filter: invert(1) hue-rotate(180deg); }
 @media (max-width: 880px) {
   .wk-baukasten > * { grid-column: 1 / -1 !important; }
 }
+
+/* Morgenrunde-Kacheln (Roll-out 92, Roberto 02.12.: „sichtbar klickbar“).
+   Jede Kachel, die etwas öffnet, ist ein Knopf und sieht so aus: Schatten,
+   Pfeil, und unter der Maus hebt sie sich, der Rand wird blau, der Pfeil
+   füllt sich. wk-mr-fest ist dieselbe Fläche OHNE Ziel - flach und ohne Pfeil,
+   damit niemand auf etwas drückt, das nichts tut. */
+.wk-mr-kachel {
+  font: inherit; color: inherit; text-align: left; background: #fff; border: 1.5px solid #D6D9DC; cursor: pointer; position: relative;
+  box-shadow: 0 1px 2px rgba(20, 22, 25, 0.08), 0 3px 8px rgba(20, 22, 25, 0.06);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+.wk-mr-kachel:hover, .wk-mr-kachel:focus-visible {
+  transform: translateY(-2px); border-color: #1E2761; outline: none;
+  box-shadow: 0 2px 4px rgba(20, 22, 25, 0.10), 0 10px 22px rgba(30, 39, 97, 0.16);
+}
+.wk-mr-kachel:active { transform: translateY(0); box-shadow: 0 1px 2px rgba(20, 22, 25, 0.10); }
+.wk-mr-pfeil {
+  position: absolute; display: grid; place-items: center; border-radius: 999px; background: #EEF1F4; color: #1E2761; font-weight: 900;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.wk-mr-kachel:hover > .wk-mr-pfeil, .wk-mr-kachel:focus-visible > .wk-mr-pfeil { background: #1E2761; color: #fff; }
+.wk-mr-fest { background: #fff; border: 1.5px solid #E2E4E7; position: relative; }
+.wk-mr-gross { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .wk-mr-gross { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .wk-mr-kachel, .wk-mr-pfeil { transition: none; } }

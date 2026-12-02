@@ -123,7 +123,7 @@ const stoer = [
     const lay = await p.evaluate(() => JSON.parse(localStorage.getItem("wk-uebersicht-layout") || "null"));
     const bs = (l) => l.bausteine.map((b) => `${b.id}:${b.breite}`).join(",");
     ok("(A1) Layout gespeichert: Vorlage whiteboard, Bausteine kennzahlen 12 · tagesliste 12 · stoerungen 12 · pinnwand 4 · einkauf 4 · heuteDa 4, Einkauf an, fünf Whiteboard-Kacheln vorn",
-      lay && lay.vorlage === "whiteboard" && bs(lay) === "kennzahlen:12,tagesliste:12,stoerungen:12,pinnwand:4,einkauf:4,heuteDa:4" && lay.bloecke.einkauf === true && lay.kacheln.slice(0, 5).join(",") === "k-wbtodo,k-wbtpm,k-wbunfall,k-wbbacklog,k-wbkosten", lay && bs(lay));
+      lay && lay.vorlage === "whiteboard" && bs(lay) === "kennzahlen:12,tagesliste:12,stoerungen:12,pinnwand:4,einkauf:4,heuteDa:4,morgenrunde:12" && lay.bloecke.morgenrunde === false && lay.bloecke.einkauf === true && lay.kacheln.slice(0, 5).join(",") === "k-wbtodo,k-wbtpm,k-wbunfall,k-wbbacklog,k-wbkosten", lay && bs(lay));
     const reihe = await kacheln(p);
     // 01.10.: Tagesleistung (Tabelle) statt To-dos, TPM ebenfalls als Tabelle (Robertos Umbau)
     ok("(A1) Die Reihe zeigt genau die fünf Kacheln: Tagesleistung (Tabelle), TPM (Tabelle), Unfälle (Zahl), Backlog, Kosten - alle anderen ausgeblendet",
@@ -201,7 +201,7 @@ const stoer = [
     await p.waitForTimeout(700);
     const v = await p.evaluate(() => { const c = JSON.parse(localStorage.getItem("werkstatt-kalender-config") || "{}"); return c.uebersichtVorlagen && c.uebersichtVorlagen.leser; });
     ok("(C1) Die Leser-Vorlage ist das Whiteboard (Bausteine mit 4er-Zeile, Einkauf, fünf Kacheln)",
-      !!v && bs(v) === "kennzahlen:12,tagesliste:12,stoerungen:12,pinnwand:4,einkauf:4,heuteDa:4" && v.bloecke.einkauf === true && v.kacheln.slice(0, 5).join(",") === "k-wbtodo,k-wbtpm,k-wbunfall,k-wbbacklog,k-wbkosten", v && bs(v));
+      !!v && bs(v) === "kennzahlen:12,tagesliste:12,stoerungen:12,pinnwand:4,einkauf:4,heuteDa:4,morgenrunde:12" && v.bloecke.morgenrunde === false && v.bloecke.einkauf === true && v.kacheln.slice(0, 5).join(",") === "k-wbtodo,k-wbtpm,k-wbunfall,k-wbbacklog,k-wbkosten", v && bs(v));
     ok("(C1) Mit Vorlage gibt es „Auf Whiteboard setzen“ in der Fußzeile", (await region.locator('button[aria-label="Vorlage leser auf Whiteboard setzen"]').count()) === 1);
     ok("(E) Keine Skriptfehler (Verwalter)", fehler.length === 0, fehler.slice(0, 2).join(" | "));
     await zu();
