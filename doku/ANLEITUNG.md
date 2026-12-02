@@ -501,7 +501,15 @@ Störungen, nicht den Rest.
   beiden Gruppen-Reiter sind Vorlagen in der gemeinsamen Datei – jeder
   Leser- oder Bearbeiter-Rechner ohne eigene Anordnung übernimmt sie von
   selbst; das Auge („Ansicht als Leser") zeigt dem Verwalter genau diese
-  Vorlage. Ampel und Halbkreis lesen das Quoten-Ziel aus „Schwellen &
+  Vorlage. **Je Benutzer (seit 02.12.):** Daneben steht die Auswahl
+  **„Benutzer …“** – der Verwalter wählt einen Namen und legt für ihn eine
+  eigene Übersicht an (mit Standard, von der Gruppe oder von diesem Rechner
+  übernommen) und ändert dann die Kacheln wie bei den Gruppen. Sie geht der
+  Gruppen-Vorlage vor und gilt an jedem Rechner, an dem sich die Person
+  anmeldet. Hat ein Rechner selbst eine eigene Anordnung („Dieser Rechner“),
+  geht die des Rechners vor. Namen mit eigener Übersicht tragen in der
+  Auswahl ein ✓; „Eigene Übersicht löschen“ stellt wieder die Gruppe ein.
+  Einstellen kann nur der Verwalter. Ampel und Halbkreis lesen das Quoten-Ziel aus „Schwellen &
   Ziele"; ohne Ziel gilt grün ab 90 %, gelb ab 75 %.
 - **Whiteboard-Übersicht (Robertos Tafel vom 23.09.):** Die Layout-Vorlage
   **„Whiteboard"** (⚙ → Personalisieren, auch im Anordnen-Modus unter „Vorlage

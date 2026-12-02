@@ -2460,8 +2460,15 @@ function normalisiereUebersichtLayout(roh) {
    gilt der Standard wie bisher. Verwalter haben keine Gruppen-Vorlage - sie
    gestalten ihren Rechner selbst. */
 function normalisiereUebersichtVorlagen(roh) {
-  const out = { leser: null, bearbeiter: null };
+  const out = { leser: null, bearbeiter: null, benutzer: {} };
   ["leser", "bearbeiter"].forEach((g) => { if (roh && roh[g] && typeof roh[g] === "object") out[g] = normalisiereUebersichtLayout(roh[g]); });
+  /* Je BENUTZER (Roll-out 91, Roberto 02.12.: „nicht nur für Gruppen … sondern auch
+     für einzelne Benutzer“, einstellen darf „nur der Verwalter“): Name -> Anordnung.
+     Liegt wie die Gruppen-Vorlagen in der gemeinsamen Datei und wandert so mit dem
+     Benutzer an jeden Rechner. Ältere Fassungen kennen den Teil nicht und lassen
+     ihn beim Speichern der Einstellungen weg - dann gilt wieder die Gruppe. */
+  const b = roh && roh.benutzer && typeof roh.benutzer === "object" && !Array.isArray(roh.benutzer) ? roh.benutzer : {};
+  Object.keys(b).forEach((name) => { if (name.trim() && b[name] && typeof b[name] === "object") out.benutzer[name] = normalisiereUebersichtLayout(b[name]); });
   return out;
 }
 const hatEigenesUebersichtLayout = () => { try { return !!localStorage.getItem(nsKey(UEBERSICHT_LAYOUT_KEY)); } catch (e) { return false; } };
@@ -3963,8 +3970,15 @@ function App() {
   // Übersicht, und zwar die der LESER - was dort läuft, sieht jeder in der
   // Halle. Ohne Leser-Vorlage die Anordnung des Monitor-Rechners.
   const monitorTafel = monitorOpen && !!monitorBausteine.uebersicht;
+  // Vorlage des angemeldeten Benutzers (Roll-out 91). Reihenfolge: die eigene
+  // Anordnung DIESES Rechners (Morgenrunde, Schreibtisch des Verwalters) geht vor,
+  // dann der Benutzer, dann seine Gruppe, dann der Standard. In der simulierten
+  // Ansicht (Auge) bleibt es bei der Gruppe - dafür ist sie da.
+  const benutzerVorlage = benutzerAktiv && meinBenutzer ? (uebersichtVorlagen.benutzer[meinBenutzer.name] || null) : null;
   const uebersichtLayout = monitorTafel && uebersichtVorlagen.leser ? uebersichtVorlagen.leser
-    : (!eigenesLayout || ansichtSimuliert) && gruppenVorlage ? gruppenVorlage : uebersichtLokal;
+    : ansichtSimuliert ? (gruppenVorlage || uebersichtLokal)
+    : eigenesLayout ? uebersichtLokal
+    : (benutzerVorlage || gruppenVorlage || uebersichtLokal);
   // Eine Zellen-Notiz trägt "sichtbarFuer": alle | bearbeiter | verwalter.
   // Alte Notizen ohne das Feld gelten wie bisher für alle.
   const notizSichtbar = (e) => {
@@ -19099,13 +19113,23 @@ function App() {
                   und mit Reitern für die Gruppen-Vorlagen (gemeinsame Datei):
                   Leser- und Bearbeiter-Rechner ohne eigene Anordnung folgen ihr. */}
               {(() => {
-                const ziel = kachelTabelleZiel; // "rechner" | "leser" | "bearbeiter"
-                const layout = ziel === "rechner" ? uebersichtLokal : uebersichtVorlagen[ziel];
+                const ziel = kachelTabelleZiel; // "rechner" | "leser" | "bearbeiter" | "benutzer:<Name>" (Roll-out 91)
+                const zielBenutzer = ziel.startsWith("benutzer:") ? ziel.slice(9) : "";
+                const layout = ziel === "rechner" ? uebersichtLokal : zielBenutzer ? (uebersichtVorlagen.benutzer[zielBenutzer] || null) : uebersichtVorlagen[ziel];
+                // Die Vorlagen mit einer geänderten (oder mit null: gelöschten) Vorlage für das gewählte Ziel.
+                const vorlagenMit = (n) => {
+                  if (!zielBenutzer) return { ...uebersichtVorlagen, [ziel]: n };
+                  const { [zielBenutzer]: alt, ...rest } = uebersichtVorlagen.benutzer;
+                  return { ...uebersichtVorlagen, benutzer: n ? { ...rest, [zielBenutzer]: n } : rest };
+                };
+                const speichereVorlagen = (v) => persistConfig(tpmAnlagen, riItems, team, extraSchichten, anlagenteile, links, oeeQuelle, null, werkstattName, monitorBausteine, kostenstellen, null, null, v);
                 const schreibe = (neu) => {
                   const n = normalisiereUebersichtLayout(neu);
                   if (ziel === "rechner") setUebersichtLayout(n);
-                  else persistConfig(tpmAnlagen, riItems, team, extraSchichten, anlagenteile, links, oeeQuelle, null, werkstattName, monitorBausteine, kostenstellen, null, null, { ...uebersichtVorlagen, [ziel]: n });
+                  else speichereVorlagen(vorlagenMit(n));
                 };
+                const gruppeDesBenutzers = zielBenutzer ? ((benutzerListe.find((b) => b.name === zielBenutzer) || {}).rolle || "") : "";
+                const vorlageDerGruppe = gruppeDesBenutzers === "leser" || gruppeDesBenutzers === "bearbeiter" ? uebersichtVorlagen[gruppeDesBenutzers] : null;
                 const gruppen = [...new Set(KENNZAHLEN.map(([, , g]) => g))];
                 const sel = { fontSize: "0.72rem", padding: "2px 20px 2px 6px", backgroundPosition: "right 6px center", backgroundSize: "9px" };
                 return (
@@ -19114,6 +19138,7 @@ function App() {
                     <div className="text-xs mb-2" style={{ color: "#8A9099" }}>
                       Jede Kachel zeigt eine Kennzahl aus dem Katalog als Zahl, Halbkreis, Verlauf, Ampel oder Top 3. „Dieser Rechner" gilt nur hier;
                       die Reiter <strong>Leser-Übersicht</strong> und <strong>Bearbeiter-Übersicht</strong> sind Vorlagen in der gemeinsamen Datei – jeder Rechner der Gruppe ohne eigene Anordnung übernimmt sie.
+                      Unter <strong>Benutzer</strong> bekommt eine einzelne Person ihre eigene Übersicht; sie geht der Gruppe vor und gilt an jedem Rechner, an dem sich die Person anmeldet – außer der Rechner hat selbst eine eigene Anordnung.
                     </div>
                     <div className="flex gap-1.5 mb-2 flex-wrap">
                       {[["rechner", "Dieser Rechner"], ["leser", "👁 Leser-Übersicht"], ["bearbeiter", "Bearbeiter-Übersicht"]].map(([id, name]) => (
@@ -19123,8 +19148,24 @@ function App() {
                           {name}{id !== "rechner" && !uebersichtVorlagen[id] && <span className="ml-1 font-normal" style={{ opacity: 0.7 }}>(keine Vorlage)</span>}
                         </button>
                       ))}
+                      {/* Einzelne Benutzer (Roll-out 91): nur wenn es eine Benutzerliste gibt. */}
+                      {benutzerListe.length > 0 && (
+                        <select value={zielBenutzer} aria-label="Kacheln für einen Benutzer" onChange={(e) => setKachelTabelleZiel(e.target.value ? "benutzer:" + e.target.value : "rechner")}
+                          className="font-bold rounded border"
+                          style={{ fontSize: "0.75rem", padding: "6px 26px 6px 12px", backgroundPosition: "right 8px center", backgroundSize: "9px", ...(zielBenutzer ? { backgroundColor: "#C97A2B", color: "white", borderColor: "#C97A2B" } : { backgroundColor: "white", color: "#5B6572", borderColor: "#D6D9DC" }) }}>
+                          <option value="">Benutzer …</option>
+                          {benutzerListe.map((b) => <option key={b.name} value={b.name} style={{ color: "#22262B", backgroundColor: "white" }}>{b.name}{uebersichtVorlagen.benutzer[b.name] ? " ✓ eigene Übersicht" : ""}</option>)}
+                        </select>
+                      )}
                     </div>
-                    {!layout ? (
+                    {!layout && zielBenutzer ? (
+                      <div className="rounded border px-3 py-2 mb-2 text-xs" style={{ borderColor: "#E3CE8F", backgroundColor: "#FDF3E7", color: "#6B5000" }}>
+                        {zielBenutzer} hat noch keine eigene Übersicht – es gilt die {vorlageDerGruppe ? "Vorlage der Gruppe" : "Anordnung des Rechners bzw. der Standard"}.
+                        {vorlageDerGruppe && <button onClick={() => schreibe(vorlageDerGruppe)} aria-label="Benutzer-Übersicht aus der Gruppe anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von der Gruppe übernehmen</button>}
+                        <button onClick={() => schreibe(uebersichtLokal)} aria-label="Benutzer-Übersicht aus diesem Rechner anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von diesem Rechner übernehmen</button>
+                        <button onClick={() => schreibe(normalisiereUebersichtLayout(null))} aria-label="Benutzer-Übersicht mit Standard anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Mit Standard anlegen</button>
+                      </div>
+                    ) : !layout ? (
                       <div className="rounded border px-3 py-2 mb-2 text-xs" style={{ borderColor: "#E3CE8F", backgroundColor: "#FDF3E7", color: "#6B5000" }}>
                         Für diese Gruppe gibt es noch keine Vorlage – ihre Rechner zeigen den Standard.
                         <button onClick={() => schreibe(uebersichtLokal)} aria-label="Vorlage aus diesem Rechner anlegen" className="ml-2 font-bold underline" style={{ color: "#A25E14" }}>Von diesem Rechner übernehmen</button>
@@ -19195,7 +19236,7 @@ function App() {
                         {ziel !== "rechner" && (<>
                           <button onClick={() => schreibe(uebersichtLokal)} aria-label={`Vorlage ${ziel} von diesem Rechner übernehmen`} className="font-bold underline" style={{ color: "#5B6572" }}>Ganze Anordnung von diesem Rechner übernehmen</button>
                           <button onClick={() => schreibe(layoutAusVorlage("whiteboard"))} aria-label={`Vorlage ${ziel} auf Whiteboard setzen`} className="font-bold underline" style={{ color: "#5B6572" }}>Auf Whiteboard setzen</button>
-                          <button onClick={() => persistConfig(tpmAnlagen, riItems, team, extraSchichten, anlagenteile, links, oeeQuelle, null, werkstattName, monitorBausteine, kostenstellen, null, null, { ...uebersichtVorlagen, [ziel]: null })} aria-label={`Vorlage ${ziel} löschen`} className="font-bold underline" style={{ color: "#B23A34" }}>Vorlage löschen</button>
+                          <button onClick={() => speichereVorlagen(vorlagenMit(null))} aria-label={`Vorlage ${ziel} löschen`} className="font-bold underline" style={{ color: "#B23A34" }}>{zielBenutzer ? "Eigene Übersicht löschen" : "Vorlage löschen"}</button>
                         </>)}
                       </div>
                     </>)}
