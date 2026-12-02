@@ -3,22 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vorlage: Morgenrunde</title>
+<title>Vorlage: Morgenrunde – drei Varianten</title>
 <!--
   VORLAGE zum Durchklicken (Roberto 02.12.: „eine neue Darstellung für die Morgenrunde -
   der Betriebsleiter klickt sich immer durchs Cockpit, bis er die Störberichte der letzten
   Schichten offen hat - das muss vereinfacht, minimalistisch, mit Kacheln auf der Übersicht
-  geregelt sein“).
-  Idee: Die Übersicht selbst zeigt, was die Morgenrunde braucht - drei Kacheln für die
-  letzten drei abgeschlossenen Schichten und darunter gleich deren Störberichte. Kein
-  Reiter-Wechsel, kein Filter. Eine einzelne Datei mit Beispieldaten: spricht mit keinem
-  Server, speichert nichts, lädt nichts nach. Gebaut wird erst nach Robertos Ja.
+  geregelt sein“; danach: „zeig nochmal 3 Vorlagen“).
+  Drei Varianten derselben Übersicht, oben umschaltbar:
+    A  Kacheln und Liste  - fünf Kacheln, darunter die Berichte am Stück
+    B  Drei Spalten       - je Schicht eine Spalte, alles auf einen Blick
+    C  Anlagen-Ampel      - je betroffener Anlage eine Kachel, ein Klick zeigt den Bericht
+  Eine einzelne Datei mit Beispieldaten: spricht mit keinem Server, speichert nichts,
+  lädt nichts nach. Gebaut wird erst nach Robertos Wahl.
 -->
 <style>
   :root { --blau: #1E2761; --orange: #C97A2B; --rot: #B23A34; --gruen: #1F7A3D; --rand: #D6D9DC; --grau: #5B6572; --frueh: #E0B02A; --spaet: #2E8B57; --nacht: #2F6690; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px; color: #22262B; background: #ECEEF0; }
-  .vorlage { background: #FFF4C2; color: #6B5310; border-bottom: 1px solid #E3CE8F; padding: 7px 16px; font-size: 13px; }
+  .vorlage { background: #FFF4C2; color: #6B5310; border-bottom: 1px solid #E3CE8F; padding: 8px 16px; font-size: 13px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .wahl { display: flex; border: 1.5px solid #C9A94A; border-radius: 8px; overflow: hidden; }
+  .wahl button { border: 0; background: #FFFBEA; color: #6B5310; font: inherit; font-weight: 800; font-size: 13px; padding: 6px 14px; cursor: pointer; }
+  .wahl button[aria-pressed="true"] { background: #6B5310; color: #fff; }
   .kopf { background: #22262B; color: #fff; display: flex; align-items: center; gap: 22px; padding: 12px 18px; }
   .kopf .marke { font-weight: 900; letter-spacing: .02em; font-size: 17px; }
   .kopf .marke small { display: block; font-weight: 600; font-size: 11px; color: #AEB4BB; }
@@ -31,16 +36,28 @@
   .titel span { color: var(--grau); font-size: 13px; }
   .titel .rechts { margin-left: auto; display: flex; gap: 14px; }
   .link { background: none; border: 0; padding: 0; color: #2952CC; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
+  .klein { color: #8A9099; font-size: 12px; }
+  .marke-s { display: inline-block; border-radius: 5px; padding: 1px 7px; font-size: 11px; font-weight: 800; color: #fff; background: var(--farbe, #8A9099); text-transform: uppercase; }
+  .zeit { display: inline-block; border-radius: 8px; padding: 3px 10px; font-weight: 900; font-size: 15px; background: #EEF1F4; color: #22262B; white-space: nowrap; }
+  .zeit.lang { background: #FBE9E7; color: var(--rot); }
+  .chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 800; }
+  .chip.offen { background: #FBE9E7; color: var(--rot); }
+  .chip.erledigt { background: #E3F2E8; color: #1F5E33; }
+  .leer { padding: 22px; text-align: center; color: var(--grau); }
+  dl.felder { margin: 4px 0 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 2px 8px; font-size: 13px; }
+  dl.felder dt { color: #8A9099; }
+  dl.felder dd { margin: 0; }
+  dl.felder dd.tun { color: var(--rot); font-weight: 700; }
+
+  /* ---- A: Kacheln und Liste ---- */
   .kacheln { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-  @media (max-width: 1000px) { .kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  .kachel { text-align: left; background: #fff; border: 1.5px solid var(--rand); border-radius: 14px; padding: 14px 16px 12px; cursor: pointer; font: inherit; color: inherit; position: relative; box-shadow: inset 0 5px 0 var(--farbe, #C4CBD2); }
+  .kachel { text-align: left; background: #fff; border: 1.5px solid var(--rand); border-radius: 14px; padding: 14px 16px 12px; cursor: pointer; font: inherit; color: inherit; box-shadow: inset 0 5px 0 var(--farbe, #C4CBD2); }
   .kachel[aria-pressed="true"] { border-color: var(--blau); box-shadow: inset 0 5px 0 var(--farbe, #C4CBD2), 0 0 0 2px var(--blau); }
   .kachel .oben { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: var(--grau); display: flex; align-items: center; gap: 6px; }
-  .kachel .marke { display: inline-block; border-radius: 5px; padding: 1px 7px; font-size: 11px; color: #fff; background: var(--farbe, #8A9099); }
   .kachel .zahl { font-size: 44px; font-weight: 900; line-height: 1.05; margin-top: 6px; }
   .kachel .zahl small { font-size: 14px; font-weight: 700; color: var(--grau); margin-left: 6px; }
   .kachel .unten { margin-top: 6px; font-size: 13px; color: #4B5259; min-height: 20px; }
-  .kachel .unten b.rot { color: var(--rot); }
+  b.rot { color: var(--rot); }
   .kachel.offen .zahl { color: var(--rot); }
   .liste { background: #fff; border: 1px solid var(--rand); border-radius: 12px; overflow: hidden; }
   .liste h2 { margin: 0; padding: 10px 16px; font-size: 14px; font-weight: 900; color: var(--blau); background: #F4F6F8; border-bottom: 1.5px solid #C4CBD2; display: flex; gap: 10px; align-items: center; }
@@ -50,29 +67,72 @@
   .bericht:last-child { border-bottom: 0; }
   .bericht.offen { box-shadow: inset 4px 0 0 var(--rot); background: #FFFBFA; }
   .bericht .anlage { font-weight: 900; font-size: 15px; }
-  .klein { color: #8A9099; font-size: 12px; }
   .bericht .was { font-weight: 700; }
-  .bericht dl { margin: 4px 0 0; display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 2px 8px; font-size: 13px; }
-  .bericht dt { color: #8A9099; }
-  .bericht dd { margin: 0; }
-  .bericht dd.tun { color: var(--rot); font-weight: 700; }
-  .zeit { display: inline-block; border-radius: 8px; padding: 3px 10px; font-weight: 900; font-size: 15px; background: #EEF1F4; color: #22262B; }
-  .zeit.lang { background: #FBE9E7; color: var(--rot); }
-  .chip { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 11.5px; font-weight: 800; margin-top: 6px; }
-  .chip.offen { background: #FBE9E7; color: var(--rot); }
-  .chip.erledigt { background: #E3F2E8; color: #1F5E33; }
-  .leer { padding: 22px; text-align: center; color: var(--grau); }
-  .erklaer { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
-  @media (max-width: 900px) { .erklaer { grid-template-columns: minmax(0, 1fr); } .bericht { grid-template-columns: minmax(0, 1fr); } }
+
+  /* ---- B: Drei Spalten ---- */
+  .spalten { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .spalte { background: #fff; border: 1.5px solid var(--rand); border-radius: 14px; overflow: hidden; }
+  .spalte header { background: var(--farbe); color: #fff; padding: 12px 16px; }
+  .spalte header .wann { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; opacity: .95; }
+  .spalte header .gross { font-size: 34px; font-weight: 900; line-height: 1.1; }
+  .spalte header .gross small { font-size: 14px; font-weight: 700; margin-left: 6px; }
+  .spalte header .neben { font-size: 13px; font-weight: 600; }
+  .zettel { padding: 10px 14px; border-bottom: 1px solid #E5E9ED; }
+  .zettel:last-child { border-bottom: 0; }
+  .zettel.offen { box-shadow: inset 4px 0 0 var(--rot); background: #FFFBFA; }
+  .zettel .kopfzeile { display: flex; gap: 8px; align-items: baseline; }
+  .zettel .kopfzeile b { font-size: 15px; font-weight: 900; flex: 1; overflow-wrap: anywhere; }
+  .zettel .was { margin-top: 2px; font-weight: 600; }
+  .zettel .nach { margin-top: 3px; font-size: 13px; color: #4B5259; }
+  .zettel .nach.tun { color: var(--rot); font-weight: 700; }
+  .offenleiste { margin-top: 14px; background: #fff; border: 1.5px solid #E3B7B3; border-left: 5px solid var(--rot); border-radius: 12px; padding: 10px 16px; font-size: 14px; }
+
+  /* ---- C: Anlagen-Ampel ---- */
+  .zaehler { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .zaehler > span { background: #fff; border: 1px solid var(--rand); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; }
+  .ampel { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .anlage { text-align: left; background: #fff; border: 1.5px solid var(--rand); border-radius: 14px; padding: 12px 14px 12px 20px; cursor: pointer; font: inherit; color: inherit; box-shadow: inset 8px 0 0 var(--ampel); min-height: 118px; display: flex; flex-direction: column; gap: 4px; }
+  .anlage[aria-pressed="true"] { border-color: var(--blau); box-shadow: inset 8px 0 0 var(--ampel), 0 0 0 2px var(--blau); }
+  .anlage .name { font-size: 17px; font-weight: 900; line-height: 1.15; overflow-wrap: anywhere; }
+  .anlage .summe { font-size: 26px; font-weight: 900; color: var(--ampel-text, #22262B); line-height: 1.1; }
+  .anlage .summe small { font-size: 13px; font-weight: 700; color: var(--grau); margin-left: 6px; }
+  .anlage .fuss { margin-top: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .legende { display: flex; gap: 16px; font-size: 12.5px; color: var(--grau); margin: -6px 0 14px; flex-wrap: wrap; }
+  .legende i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .detail { background: #fff; border: 1.5px solid var(--blau); border-radius: 12px; overflow: hidden; }
+  .detail h2 { margin: 0; padding: 10px 16px; font-size: 15px; font-weight: 900; color: #fff; background: var(--blau); }
+  .detail .bericht { grid-template-columns: 170px minmax(0, 1fr) 120px; }
+
+  /* ---- Leiste über allen Varianten: TPM-Termine fest, weitere Kacheln zum An- und Abwählen ---- */
+  .leiste { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .info { background: #fff; border: 1.5px solid var(--rand); border-radius: 12px; padding: 9px 13px; box-shadow: inset 5px 0 0 var(--farbe, #C4CBD2); }
+  .info .oben { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--grau); }
+  .info .wert { font-size: 19px; font-weight: 900; line-height: 1.2; margin-top: 2px; overflow-wrap: anywhere; }
+  .info .wert small { font-size: 12.5px; font-weight: 700; color: var(--grau); margin-left: 5px; }
+  .info .unten { font-size: 12.5px; color: #4B5259; margin-top: 1px; }
+  .mehr { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 14px; font-size: 12.5px; color: var(--grau); }
+  .mehr button { border: 1.5px dashed #B8C0C8; background: #fff; border-radius: 999px; padding: 3px 11px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--grau); cursor: pointer; }
+  .mehr button[aria-pressed="true"] { border-style: solid; border-color: var(--blau); background: #EDF0FA; color: var(--blau); }
+
+  .hinweise { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
   .karte { background: #fff; border: 1px solid var(--rand); border-radius: 10px; padding: 12px 14px; }
+  .karte.an { border-color: var(--blau); box-shadow: 0 0 0 1.5px var(--blau); }
   .karte h3 { margin: 0 0 6px; font-size: 13.5px; color: var(--blau); }
   .karte ul { margin: 0; padding-left: 18px; color: #4B5259; font-size: 13px; }
   .karte li { margin-bottom: 4px; }
-  .karte .frage { margin-top: 8px; padding: 6px 9px; background: #FDF8F1; border-left: 3px solid var(--orange); font-size: 12.5px; color: #6B5310; }
+  .regel { margin-top: 12px; padding: 8px 12px; background: #FDF8F1; border-left: 3px solid var(--orange); font-size: 12.5px; color: #6B5310; border-radius: 0 8px 8px 0; }
+  @media (max-width: 1000px) { .kacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } .spalten, .hinweise { grid-template-columns: minmax(0, 1fr); } .bericht, .detail .bericht { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
-<div class="vorlage"><b>Vorlage zum Durchklicken.</b> Beispieldaten, Stand Dienstag 02.12., 06:55 Uhr – nichts wird gespeichert, nichts geht an den Server.</div>
+<div class="vorlage">
+  <span><b>Vorlage zum Durchklicken – drei Varianten.</b> Beispieldaten, Stand Dienstag 02.12., 06:55 Uhr. Nichts wird gespeichert.</span>
+  <div class="wahl" id="wahl">
+    <button type="button" data-m-variante="a">A · Kacheln und Liste</button>
+    <button type="button" data-m-variante="b">B · Drei Spalten</button>
+    <button type="button" data-m-variante="c">C · Anlagen-Ampel</button>
+  </div>
+</div>
 <div class="kopf">
   <div class="marke">BTA-COCKPIT<small>Scheurich</small></div>
   <div class="reiter"><span class="an">Übersicht</span><span>Werkstatt</span><span>Berichte</span><span>TPM</span></div>
@@ -80,29 +140,32 @@
 <main>
   <div class="titel">
     <h1>Morgenrunde</h1>
-    <span id="stand"></span>
+    <span>Dienstag, 02.12. · Stand 06:55 Uhr · die letzten drei abgeschlossenen Schichten</span>
     <div class="rechts"><button class="link" type="button">📄 Als Blatt drucken</button><button class="link" type="button">→ Alle Störungen</button></div>
   </div>
-  <div class="kacheln" id="kacheln"></div>
-  <div class="liste" id="liste"></div>
+  <div class="leiste" id="leiste"></div>
+  <div class="mehr" id="mehr"></div>
+  <div id="inhalt"></div>
 
-  <div class="erklaer">
-    <div class="karte"><h3>Was die Übersicht zeigt</h3><ul>
-      <li>Drei Kacheln für die <b>letzten drei abgeschlossenen Schichten</b>: Zahl der Störberichte, Ausfallzeit, wie viele noch offen sind.</li>
-      <li>Dazu „Alle drei“ und „Noch offen“.</li>
-      <li>Darunter stehen die Berichte <b>sofort</b> – ohne Klick. Ein Klick auf eine Kachel zeigt nur diese Schicht.</li></ul>
-      <div class="frage">Dieselbe Regel wie im Schichtbericht-Blatt: Die laufende Schicht bleibt draußen; nach Wochenende oder Feiertag die letzten drei Schichten mit Einträgen.</div></div>
-    <div class="karte"><h3>Für wen</h3><ul>
-      <li>Als eigene Vorlage „Morgenrunde“ neben „Standard“ und „Whiteboard“.</li>
-      <li>Zuweisbar je Rechner, je Gruppe oder – seit heute – <b>je Benutzer</b>: zum Beispiel nur für den Betriebsleiter.</li>
-      <li>Alle anderen behalten ihre Übersicht.</li></ul>
-      <div class="frage">Zu entscheiden: Wer bekommt sie – der Betriebsleiter als Benutzer, oder der Rechner im Besprechungsraum?</div></div>
-    <div class="karte"><h3>Was bewusst fehlt</h3><ul>
-      <li>Keine Menüzeile mit Unterpunkten, keine Filter, keine Suche.</li>
-      <li>Kein „Heute da“, keine Pinnwand, keine Termine – nur Störungen.</li>
-      <li>Der Weg ins volle Cockpit bleibt über die Reiter oben.</li></ul>
-      <div class="frage">Zu entscheiden: Soll noch etwas dazu, z. B. OEE des Vortags oder der nächste PitStop?</div></div>
+  <div class="hinweise">
+    <div class="karte" data-m-karte="a"><h3>A · Kacheln und Liste</h3><ul>
+      <li>Fünf Kacheln: je Schicht, „Alle drei“, „Noch offen“.</li>
+      <li>Darunter die Berichte am Stück, mit Ursache und „Getan“.</li>
+      <li>Kein Klick nötig; ein Klick auf eine Kachel zeigt nur diese Schicht.</li>
+      <li><b>Stärke:</b> alles vollständig lesbar. <b>Preis:</b> an vollen Tagen wird gerollt.</li></ul></div>
+    <div class="karte" data-m-karte="b"><h3>B · Drei Spalten</h3><ul>
+      <li>Je Schicht eine Spalte nebeneinander – wie drei Zettel an der Wand.</li>
+      <li>Je Störung zwei Zeilen: Anlage, Ausfall, was los war, was offen ist.</li>
+      <li>Gar kein Klick, nichts zum Umschalten.</li>
+      <li><b>Stärke:</b> der Verlauf über die Schichten auf einen Blick. <b>Preis:</b> die Ursache steht nicht dabei.</li></ul></div>
+    <div class="karte" data-m-karte="c"><h3>C · Anlagen-Ampel</h3><ul>
+      <li>Je betroffener Anlage eine Kachel: rot = noch offen, orange = ab 60 Minuten Ausfall, grün = erledigt.</li>
+      <li>Die schlimmste steht vorn und ist schon aufgeklappt.</li>
+      <li>Ein Klick auf eine andere Kachel zeigt deren Bericht.</li>
+      <li><b>Stärke:</b> am wenigsten Text, Blick auf die Anlagen. <b>Preis:</b> für die anderen Berichte je ein Klick.</li></ul></div>
   </div>
+  <div class="regel"><b>Oben in allen drei Varianten:</b> „PitStop heute“ und „Nächster PitStop“ stehen fest. Die Zeile „Was noch dazu?“ schaltet weitere Kacheln ein und aus – vorgewählt sind OEE gestern, die Anlage mit den meisten Störungen und die Besetzung heute.</div>
+  <div class="regel">Für alle drei gilt dieselbe Regel wie im Schichtbericht-Blatt: Die laufende Schicht bleibt draußen; nach Wochenende oder Feiertag die letzten drei Schichten mit Einträgen. Zuweisbar je Rechner, je Gruppe oder je Benutzer – zum Beispiel nur für den Betriebsleiter.</div>
 </main>
 
 <script>
@@ -121,42 +184,110 @@
     { slot: 2, nr: "0417", anlage: "Packerei Beschichtung", um: "23:20", was: "Trayaufrichter klemmt", ursache: "Zuschnitt verkantet", getan: "Magazin neu eingestellt", min: 10, offen: false, wer: "MY" },
     { slot: 2, nr: "0418", anlage: "B2 Beschichtungsanlage", um: "02:45", was: "Lackpumpe fördert nicht", ursache: "Filter zugesetzt", getan: "Filter gewechselt, Pumpe entlüftet", min: 35, offen: false, wer: "MY" },
   ];
-  let wahl = "alle"; // "alle" | 0 | 1 | 2 | "offen"
+  /* Leiste über allen drei Varianten (Roberto 02.12.: „der aktuelle und nächste TPM-Termin
+     fehlt hier … und was könnte da noch rein?“). Die beiden TPM-Kacheln stehen fest; die
+     übrigen sind Vorschläge zum An- und Abwählen - vorgewählt ist, was ich empfehle. */
+  const FEST = [
+    { id: "tpmHeute", oben: "PitStop heute", wert: "VSM1", klein: "Früh", unten: "läuft seit 06:00 · geplant bis 12:00", farbe: "var(--orange)" },
+    { id: "tpmNaechster", oben: "Nächster PitStop", wert: "TS480", klein: "Do 04.12.", unten: "in 2 Tagen · danach B2 am Mo 08.12.", farbe: "var(--blau)" },
+  ];
+  const MEHR = [
+    { id: "oee", name: "OEE gestern", an: true, oben: "OEE gestern", wert: "56,5 %", klein: "Gesamt", unten: "Ziel 65 % · Vortag 61,2 %", farbe: "var(--rot)" },
+    { id: "sorgenkind", name: "Anlage mit den meisten Störungen", an: true, oben: "Meiste Störungen · 30 Tage", wert: "VSM2", klein: "14 Störungen", unten: "6 h 10 min Ausfall", farbe: "var(--rot)" },
+    { id: "da", name: "Besetzung heute", an: true, oben: "Werkstatt heute", wert: "10 · 2 · 1", klein: "Früh · Spät · Nacht", unten: "1 krank, 1 Urlaub", farbe: "var(--gruen)" },
+    { id: "ri", name: "R+I-Rundgänge", an: false, oben: "R+I heute", wert: "2 fällig", klein: "4 überfällig", unten: "TPM-Effizienz Dezember 0 %", farbe: "var(--orange)" },
+    { id: "tickets", name: "Tickets", an: false, oben: "Tickets", wert: "3 neu", klein: "2 seit 3 Tagen", unten: "Meldungen der Abteilungsleiter", farbe: "var(--blau)" },
+    { id: "monat", name: "Ausfallzeit im Monat", an: false, oben: "Ausfallzeit Dezember", wert: "3 h 40 min", klein: "7 Störungen", unten: "November: 41 h 15 min", farbe: "#22262B" },
+    { id: "unfall", name: "Unfälle", an: false, oben: "Unfälle 2026", wert: "1", klein: "meldepflichtig", unten: "212 Tage unfallfrei", farbe: "var(--gruen)" },
+  ];
+  let variante = (location.hash || "#a").slice(1); if (!["a", "b", "c"].includes(variante)) variante = "a";
+  let wahlA = "alle"; // A: "alle" | 0 | 1 | 2 | "offen"
+  let wahlC = null;   // C: gewählte Anlage (null = die schlimmste)
   const h = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const summe = (l) => l.reduce((a, b) => a + b.min, 0);
   const minText = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`);
+  const offenZuerst = (l) => [...l].sort((a, b) => (b.offen === true) - (a.offen === true) || b.min - a.min);
+  const zeit = (b) => `<span class="zeit ${b.min >= 60 ? "lang" : ""}">${b.min ? minText(b.min) : "kein Ausfall"}</span>`;
+  const felder = (b) => `<dl class="felder">${b.ursache ? `<dt>Ursache</dt><dd>${h(b.ursache)}</dd>` : ""}${b.getan ? `<dt>Getan</dt><dd>${h(b.getan)}</dd>` : ""}${b.tun ? `<dt>Noch zu tun</dt><dd class="tun">${h(b.tun)}</dd>` : ""}</dl>`;
+  const berichtZeile = (b, links) => `<div class="bericht ${b.offen ? "offen" : ""}" data-m-bericht="${h(b.nr)}">
+      <div>${links}</div><div><div class="was">${h(b.was)}</div>${felder(b)}</div>
+      <div style="text-align:right">${zeit(b)}<br><span class="chip ${b.offen ? "offen" : "erledigt"}" style="margin-top:6px">${b.offen ? "offen" : "✓ erledigt"}</span></div></div>`;
 
-  function zeichne() {
-    document.getElementById("stand").textContent = "Dienstag, 02.12. · Stand 06:55 Uhr · die letzten drei abgeschlossenen Schichten";
+  /* ---------- A ---------- */
+  function zeichneA() {
     const offene = BERICHTE.filter((b) => b.offen);
-    const kachel = (id, oben, farbe, zahl, einheit, unten, klasse = "") => `<button type="button" class="kachel ${klasse}" data-m-kachel="${id}" aria-pressed="${String(wahl) === String(id)}" style="--farbe:${farbe}">
+    const kachel = (id, oben, farbe, zahl, einheit, unten, klasse = "") => `<button type="button" class="kachel ${klasse}" data-m-kachel="${id}" aria-pressed="${String(wahlA) === String(id)}" style="--farbe:${farbe}">
         <div class="oben">${oben}</div><div class="zahl" data-m-zahl>${zahl}<small>${einheit}</small></div><div class="unten">${unten}</div></button>`;
-    document.getElementById("kacheln").innerHTML = SLOTS.map((s, i) => {
+    const kacheln = SLOTS.map((s, i) => {
       const l = BERICHTE.filter((b) => b.slot === i), o = l.filter((b) => b.offen).length;
-      return kachel(i, `<span class="marke">${h(s.schicht)}</span>${h(s.tag)} · ${SCHICHT[s.schicht][0]}`, SCHICHT[s.schicht][1], l.length, l.length === 1 ? "Störung" : "Störungen", `${minText(summe(l))} Ausfall${o ? ` · <b class="rot">${o} offen</b>` : ""}`);
+      return kachel(i, `<span class="marke-s" style="--farbe:${SCHICHT[s.schicht][1]}">${h(s.schicht)}</span>${h(s.tag)} · ${SCHICHT[s.schicht][0]}`, SCHICHT[s.schicht][1], l.length, l.length === 1 ? "Störung" : "Störungen", `${minText(summe(l))} Ausfall${o ? ` · <b class="rot">${o} offen</b>` : ""}`);
     }).join("")
       + kachel("alle", "Alle drei Schichten", "#22262B", BERICHTE.length, "Störungen", `${minText(summe(BERICHTE))} Ausfall`)
       + kachel("offen", "Noch offen", "var(--rot)", offene.length, offene.length === 1 ? "Störung" : "Störungen", offene.length ? "braucht die nächste Schicht" : "nichts offen", offene.length ? "offen" : "");
-
-    const gewaehlt = wahl === "alle" ? BERICHTE : wahl === "offen" ? offene : BERICHTE.filter((b) => b.slot === wahl);
-    const titel = wahl === "alle" ? "Störberichte der letzten drei Schichten" : wahl === "offen" ? "Noch offene Störungen" : `Störberichte ${SLOTS[wahl].tag} · ${SLOTS[wahl].schicht}`;
-    const bericht = (b) => `<div class="bericht ${b.offen ? "offen" : ""}" data-m-bericht="${h(b.nr)}">
-        <div><div class="anlage">${h(b.anlage)}</div><div class="klein">Nr. ${h(b.nr)} · ${h(b.um)} Uhr · ${h(b.wer)}</div></div>
-        <div><div class="was">${h(b.was)}</div><dl>${b.ursache ? `<dt>Ursache</dt><dd>${h(b.ursache)}</dd>` : ""}${b.getan ? `<dt>Getan</dt><dd>${h(b.getan)}</dd>` : ""}${b.tun ? `<dt>Noch zu tun</dt><dd class="tun">${h(b.tun)}</dd>` : ""}</dl></div>
-        <div style="text-align:right"><span class="zeit ${b.min >= 60 ? "lang" : ""}">${b.min ? minText(b.min) : "kein Ausfall"}</span><br><span class="chip ${b.offen ? "offen" : "erledigt"}">${b.offen ? "offen" : "✓ erledigt"}</span></div></div>`;
-    // Je Schicht eine farbige Zwischenzeile; innerhalb: offene zuerst, dann der längste Ausfall.
-    const sortiert = (l) => [...l].sort((a, b) => (b.offen === true) - (a.offen === true) || b.min - a.min);
+    const gewaehlt = wahlA === "alle" ? BERICHTE : wahlA === "offen" ? offene : BERICHTE.filter((b) => b.slot === wahlA);
+    const titel = wahlA === "alle" ? "Störberichte der letzten drei Schichten" : wahlA === "offen" ? "Noch offene Störungen" : `Störberichte ${SLOTS[wahlA].tag} · ${SLOTS[wahlA].schicht}`;
     let innen = "";
     if (!gewaehlt.length) innen = `<div class="leer">Keine Störberichte in dieser Auswahl.</div>`;
-    else SLOTS.forEach((s, i) => { const l = sortiert(gewaehlt.filter((b) => b.slot === i)); if (l.length) innen += `<div class="gruppe" style="--farbe:${SCHICHT[s.schicht][1]}">${h(s.tag)} · ${h(s.schicht)} · ${l.length} ${l.length === 1 ? "Bericht" : "Berichte"} · ${minText(summe(l))}</div>` + l.map(bericht).join(""); });
-    document.getElementById("liste").innerHTML = `<h2 data-m-titel>${h(titel)} <small>${gewaehlt.length} ${gewaehlt.length === 1 ? "Bericht" : "Berichte"} · ${minText(summe(gewaehlt))} Ausfall</small></h2>${innen}`;
+    else SLOTS.forEach((s, i) => { const l = offenZuerst(gewaehlt.filter((b) => b.slot === i)); if (l.length) innen += `<div class="gruppe" style="--farbe:${SCHICHT[s.schicht][1]}">${h(s.tag)} · ${h(s.schicht)} · ${l.length} ${l.length === 1 ? "Bericht" : "Berichte"} · ${minText(summe(l))}</div>` + l.map((b) => berichtZeile(b, `<div class="anlage">${h(b.anlage)}</div><div class="klein">Nr. ${h(b.nr)} · ${h(b.um)} Uhr · ${h(b.wer)}</div>`)).join(""); });
+    return `<div class="kacheln">${kacheln}</div><div class="liste"><h2 data-m-titel>${h(titel)} <small>${gewaehlt.length} ${gewaehlt.length === 1 ? "Bericht" : "Berichte"} · ${minText(summe(gewaehlt))} Ausfall</small></h2>${innen}</div>`;
+  }
+
+  /* ---------- B ---------- */
+  function zeichneB() {
+    const spalte = (s, i) => {
+      const l = offenZuerst(BERICHTE.filter((b) => b.slot === i)), o = l.filter((b) => b.offen).length;
+      return `<section class="spalte" data-m-spalte="${i}" style="--farbe:${SCHICHT[s.schicht][1]}">
+        <header><div class="wann">${h(s.schicht)} · ${h(s.tag)} · ${SCHICHT[s.schicht][0]}</div><div class="gross" data-m-zahl>${l.length}<small>${l.length === 1 ? "Störung" : "Störungen"}</small></div><div class="neben">${minText(summe(l))} Ausfall${o ? ` · ${o} offen` : " · alles erledigt"}</div></header>
+        ${l.length ? l.map((b) => `<div class="zettel ${b.offen ? "offen" : ""}" data-m-bericht="${h(b.nr)}">
+            <div class="kopfzeile"><b>${h(b.anlage)}</b>${zeit(b)}</div>
+            <div class="was">${h(b.was)}</div>
+            ${b.tun ? `<div class="nach tun">Noch zu tun: ${h(b.tun)}</div>` : `<div class="nach">✓ ${h(b.getan)}</div>`}
+            <div class="klein" style="margin-top:3px">${h(b.um)} Uhr · ${h(b.wer)}</div></div>`).join("") : `<div class="leer">Keine Störung.</div>`}
+      </section>`;
+    };
+    const offene = BERICHTE.filter((b) => b.offen);
+    return `<div class="spalten">${SLOTS.map(spalte).join("")}</div>`
+      + `<div class="offenleiste" data-m-offenleiste>${offene.length ? `<b class="rot">Noch offen: ${offene.length}</b> – ${offene.map((b) => h(b.anlage)).join(" · ")}` : `<b style="color:var(--gruen)">Nichts offen.</b>`}</div>`;
+  }
+
+  /* ---------- C ---------- */
+  function zeichneC() {
+    const namen = [...new Set(BERICHTE.map((b) => b.anlage))];
+    const anlagen = namen.map((name) => { const l = BERICHTE.filter((b) => b.anlage === name); return { name, l, min: summe(l), offen: l.some((b) => b.offen) }; })
+      .sort((a, b) => (b.offen === true) - (a.offen === true) || b.min - a.min);
+    const ampel = (a) => (a.offen ? ["var(--rot)", "var(--rot)"] : a.min >= 60 ? ["var(--orange)", "#8A4E12"] : ["var(--gruen)", "#22262B"]);
+    if (!wahlC || !namen.includes(wahlC)) wahlC = anlagen[0] ? anlagen[0].name : null;
+    const zaehler = SLOTS.map((s, i) => { const l = BERICHTE.filter((b) => b.slot === i); return `<span><span class="marke-s" style="--farbe:${SCHICHT[s.schicht][1]}">${h(s.schicht)}</span> ${l.length} · ${minText(summe(l))}</span>`; }).join("")
+      + `<span>Zusammen ${BERICHTE.length} Störungen · ${minText(summe(BERICHTE))} · <b class="rot">${BERICHTE.filter((b) => b.offen).length} offen</b></span>`;
+    const kacheln = anlagen.map((a) => { const [farbe, text] = ampel(a); return `<button type="button" class="anlage" data-m-anlage="${h(a.name)}" data-m-ampel="${a.offen ? "rot" : a.min >= 60 ? "orange" : "gruen"}" aria-pressed="${wahlC === a.name}" style="--ampel:${farbe};--ampel-text:${text}">
+        <div class="name">${h(a.name)}</div>
+        <div class="summe">${a.min ? minText(a.min) : "kein Ausfall"}<small>${a.l.length} ${a.l.length === 1 ? "Störung" : "Störungen"}</small></div>
+        <div class="fuss">${[...new Set(a.l.map((b) => b.slot))].map((i) => `<span class="marke-s" style="--farbe:${SCHICHT[SLOTS[i].schicht][1]}">${h(SLOTS[i].schicht)}</span>`).join("")}<span class="chip ${a.offen ? "offen" : "erledigt"}">${a.offen ? "offen" : "✓ erledigt"}</span></div></button>`; }).join("");
+    const gew = anlagen.find((a) => a.name === wahlC);
+    const detail = gew ? `<div class="detail" data-m-detail="${h(gew.name)}"><h2>${h(gew.name)} · ${gew.l.length} ${gew.l.length === 1 ? "Bericht" : "Berichte"}</h2>${offenZuerst(gew.l).map((b) => berichtZeile(b, `<span class="marke-s" style="--farbe:${SCHICHT[SLOTS[b.slot].schicht][1]}">${h(SLOTS[b.slot].schicht)}</span><div class="klein" style="margin-top:4px">${h(SLOTS[b.slot].tag)} · ${h(b.um)} Uhr<br>Nr. ${h(b.nr)} · ${h(b.wer)}</div>`)).join("")}</div>` : "";
+    return `<div class="zaehler">${zaehler}</div><div class="ampel">${kacheln}</div>
+      <div class="legende"><span><i style="background:var(--rot)"></i>noch offen</span><span><i style="background:var(--orange)"></i>erledigt, ab 60 min Ausfall</span><span><i style="background:var(--gruen)"></i>erledigt</span></div>${detail}`;
+  }
+
+  function zeichne() {
+    document.querySelectorAll("[data-m-variante]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mVariante === variante));
+    document.querySelectorAll("[data-m-karte]").forEach((k) => k.classList.toggle("an", k.dataset.mKarte === variante));
+    const info = (k) => `<div class="info" data-m-info="${k.id}" style="--farbe:${k.farbe}"><div class="oben">${h(k.oben)}</div><div class="wert">${h(k.wert)}<small>${h(k.klein)}</small></div><div class="unten">${h(k.unten)}</div></div>`;
+    document.getElementById("leiste").innerHTML = [...FEST, ...MEHR.filter((k) => k.an)].map(info).join("");
+    document.getElementById("mehr").innerHTML = "Was noch dazu? " + MEHR.map((k) => `<button type="button" data-m-mehr="${k.id}" aria-pressed="${k.an}">${k.an ? "✓ " : "+ "}${h(k.name)}</button>`).join("");
+    const inhalt = document.getElementById("inhalt");
+    inhalt.dataset.mAktiv = variante;
+    inhalt.innerHTML = variante === "a" ? zeichneA() : variante === "b" ? zeichneB() : zeichneC();
   }
   document.addEventListener("click", (ev) => {
-    const k = ev.target.closest("[data-m-kachel]"); if (!k) return;
-    const id = k.dataset.mKachel;
-    const neu = id === "alle" || id === "offen" ? id : Number(id);
-    wahl = String(wahl) === String(neu) ? "alle" : neu; // zweiter Klick auf dieselbe Kachel: zurück zu allen
-    zeichne();
+    const v = ev.target.closest("[data-m-variante]");
+    if (v) { variante = v.dataset.mVariante; try { history.replaceState(null, "", "#" + variante); } catch (e) { /* ohne Adresse weiter */ } zeichne(); return; }
+    const k = ev.target.closest("[data-m-kachel]");
+    if (k) { const id = k.dataset.mKachel; const neu = id === "alle" || id === "offen" ? id : Number(id); wahlA = String(wahlA) === String(neu) ? "alle" : neu; zeichne(); return; }
+    const a = ev.target.closest("[data-m-anlage]");
+    if (a) { wahlC = a.dataset.mAnlage; zeichne(); return; }
+    const m = ev.target.closest("[data-m-mehr]");
+    if (m) { const k = MEHR.find((x) => x.id === m.dataset.mMehr); k.an = !k.an; zeichne(); }
   });
   zeichne();
 })();
