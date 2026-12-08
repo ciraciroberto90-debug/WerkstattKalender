@@ -64,8 +64,14 @@ function Zeile({ b, farbe, auf, onKlick }) {
               (fehlendes Recht oder nichts zu zeigen), dann ist die Kachel kein Knopf
               und trägt keinen Pfeil - was nicht klickbar ist, sieht auch nicht so aus.
    offene:    Zeilen der offenen Störungen, jüngste zuerst.
-   schichten: [{ schicht, tagText, zeilen }] in der Reihenfolge der Schichten. */
-export function Morgenrunde({ datumText, klein, zeigStoerungen, offene, schichten }) {
+   schichten: [{ schicht, tagText, zeilen }] in der Reihenfolge der Schichten.
+   onSchichtbericht: öffnet das bekannte Blatt „Schichtbericht Störungen“ (Roberto 08.12.,
+              mit Bild des Blatts: „er muss unsere bekannte Übersicht sehen“). Die große
+              Kachel „letzte 3 Schichten“ führt dorthin - das ist das Blatt, mit dem die
+              Morgenrunde seit September arbeitet (OEE je Anlage, PitStop, Tabelle je
+              Schicht). Nur wer das Blatt nicht sehen darf (Rechte: Schichtbericht aus),
+              bekommt stattdessen die Liste hier im Baustein. */
+export function Morgenrunde({ datumText, klein, zeigStoerungen, offene, schichten, onSchichtbericht }) {
   const [ansicht, setAnsicht] = useState("start"); // start | offen | schichten
   const [aufId, setAufId] = useState(null); // aufgeklappter Bericht in der Liste
   const alleSchicht = schichten.flatMap((s) => s.zeilen);
@@ -132,7 +138,9 @@ export function Morgenrunde({ datumText, klein, zeigStoerungen, offene, schichte
       {zeigStoerungen && (
         <div className="wk-mr-gross">
           {[["offen", "Störungen offen", offene.length, offenFarbe, offenFarbe], ["schichten", "Störungen · letzte 3 Schichten", alleSchicht.length, BLAU, "#22262B"]].map(([id, titel, zahl, farbe, zahlFarbe]) => (
-            <button key={id} type="button" className="wk-mr-kachel" data-m-gross={id} onClick={() => oeffne(id)} aria-label={`${titel}: ${zahl} – Berichte öffnen`}
+            <button key={id} type="button" className="wk-mr-kachel" data-m-gross={id}
+              onClick={id === "schichten" && onSchichtbericht ? onSchichtbericht : () => oeffne(id)}
+              aria-label={`${titel}: ${zahl} – ${id === "schichten" && onSchichtbericht ? "Schichtbericht öffnen" : "Berichte öffnen"}`}
               style={{ borderRadius: "22px", padding: "22px 26px 20px", minHeight: "230px", borderTop: `10px solid ${farbe}`, display: "flex", flexDirection: "column" }}>
               <span style={{ fontSize: "15px", fontWeight: 900, textTransform: "uppercase", letterSpacing: "0.05em", color: GRAU }}>{titel}</span>
               <span data-m-zahl style={{ fontSize: "112px", fontWeight: 900, lineHeight: 1, marginTop: "auto", color: zahlFarbe, fontVariantNumeric: "tabular-nums" }}>{zahl}</span>

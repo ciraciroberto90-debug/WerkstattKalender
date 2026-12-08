@@ -522,11 +522,16 @@ Störungen, nicht den Rest.
   heute** (Köpfe Früh · Spät · Nacht). Darunter zwei große Kacheln:
   **Störungen offen** und **Störungen · letzte 3 Schichten** – die letzten
   drei abgeschlossenen Schichten wie im Schichtbericht, die laufende Schicht
-  zählt nicht. Ein Klick auf eine große Kachel öffnet die Berichte als Liste,
-  je Bericht eine Zeile (Anlage, „gemeldet hh:mm“ bzw. „seit … Tagen“,
-  Störung, rechts Ausfallzeit oder „offen“); ein Klick auf die Zeile zeigt
-  Ursache, Getan, „Noch zu tun“ und die Berichtsnummer. „‹ Zurück zur
-  Übersicht“ führt zu den Kacheln. Die kleinen Kacheln springen in ihren
+  zählt nicht. Ein Klick auf **„letzte 3 Schichten“** öffnet das bekannte
+  Blatt **„Schichtbericht Störungen“** in einem eigenen Fenster (seit 08.12.;
+  dasselbe wie der Knopf „Schichtbericht“ im Störungs-Bereich – OEE je
+  Anlage, PitStop, Tabelle je Schicht). Ein Klick auf **„Störungen offen“**
+  öffnet die offenen Berichte als Liste auf der Übersicht, je Bericht eine
+  Zeile (Anlage, „seit … Tagen“, Störung, rechts „offen“); ein Klick auf die
+  Zeile zeigt Ursache, Getan, „Noch zu tun“ und die Berichtsnummer, „‹ Zurück
+  zur Übersicht“ führt zu den Kacheln. Wer den Schichtbericht laut
+  Rechte-Tabelle nicht sehen darf, bekommt auch für die letzten drei
+  Schichten diese Liste statt des Blatts. Die kleinen Kacheln springen in ihren
   Bereich (OEE-Übersicht, TPM-Plan, Störberichte der Anlage, Schichtplan;
   Unfälle nur für den Verwalter ins ⚙). Eine Kachel ohne Pfeil hat kein Ziel.
   Für **eine Person** (z. B. den Betriebsleiter): ⚙ → Personalisieren →

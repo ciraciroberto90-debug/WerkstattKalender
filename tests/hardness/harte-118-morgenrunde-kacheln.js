@@ -22,11 +22,15 @@
 //        sich unter der Maus (Rand blau). Die OEE-Kachel ohne eingerichtete Tabelle hat kein
 //        Ziel - kein Knopf, kein Pfeil.
 //  (M7)  Schmaler: der Block ist bei 1600 px Fensterbreite höchstens 1040 px breit.
-//  (M8)  Klick "letzte 3 Schichten": eigene Ansicht mit "Zurück", je Schicht eine Gruppe in
-//        zeitlicher Folge, je Bericht EINE Zeile, offene zuerst; Summe 170 min.
-//  (M9)  Ursache und "Getan" stehen erst nach dem Klick auf die Zeile da; zweiter Klick klappt zu.
-//  (M10) "Zurück zur Übersicht" führt zu den Kacheln; "Störungen offen" zeigt zwei Zeilen mit
-//        "seit gestern" / "seit 4 Tagen", "Noch zu tun" nach dem Klick.
+//  (M8)  Klick "letzte 3 Schichten" öffnet das bekannte Blatt "Schichtbericht Störungen" in
+//        einem eigenen Fenster (Roberto 08.12., Bild des Blatts: "er muss unsere bekannte
+//        Übersicht sehen"); die Übersicht dahinter bleibt bei den Kacheln.
+//  (M9)  Ausweichweg ohne Recht auf den Schichtbericht (Bearbeiter, SCHICHTBERICHT aus): kein
+//        Fenster, sondern die Liste im Baustein - je Schicht eine Gruppe in zeitlicher Folge,
+//        je Bericht EINE Zeile, offene zuerst, Summe 170 min; Ursache und "Getan" erst nach
+//        dem Klick auf die Zeile; "Zurück zur Übersicht" führt zu den Kacheln.
+//  (M10) "Störungen offen" bleibt die Liste im Baustein: zwei Zeilen mit "seit gestern" /
+//        "seit 4 Tagen", "Noch zu tun" nach dem Klick.
 //  (M11) Kleine Kacheln springen: Werkstatt heute → Schichtplan, Meiste Störungen →
 //        Störberichte mit "VSM2" im Suchfeld, Unfälle → ⚙ Sicherheit.
 //  (M12) Für EINE Person: der Verwalter legt für "Leiter" die Morgenrunde an (Benutzer …);
@@ -38,6 +42,8 @@
 // NICHT gemessen: die OEE-Kachel MIT Tabelle (braucht die Excel-Datei im Datenordner).
 //
 // Rot-Nachweis: APP_PFAD=<Bau vom 02.12. vor Roll-out 92> -> M2 rot (keine Vorlage), Abbruch.
+// Rot-Nachweis für den Schichtbericht-Klick (08.12.): APP_PFAD=<Bau vom 02.12., 1.280.276 Bytes>
+// -> drei M8-Prüfungen rot (kein Fenster, die Liste geht auf), dann Abbruch.
 const UMG = require("../umgebung"); // Repo-Ort, App-Datei, Browser (Roll-out 73)
 const { chromium } = require("playwright-core");
 const APP = UMG.APP;
@@ -52,7 +58,7 @@ const config = {
   team: [{ name: "T Bauer", rolle: "mech" }, { name: "L Becker", rolle: "elek" }, { name: "J Otto", rolle: "mech" }],
   benutzer: BENUTZER,
   regeln: { sicherheit: { unfaelle: [{ datum: "2025-03-01", text: "alt" }, { datum: "2026-05-03", text: "Schnitt" }] } },
-  rechte: { leser: { STOERUNGEN: "aus" } },
+  rechte: { leser: { STOERUNGEN: "aus" }, bearbeiter: { SCHICHTBERICHT: "aus" } },
 };
 const entries = [
   { id: "t1", date: "2026-12-02", category: "TPM", name: "VSM1", status: "open" },
@@ -99,6 +105,8 @@ const ALTE_ANORDNUNG = JSON.stringify({ bloecke: { neuigkeiten: true, zahlen: tr
       if (eigen && !localStorage.getItem("wk-uebersicht-layout")) localStorage.setItem("wk-uebersicht-layout", eigen);
       localStorage.setItem("werkstatt-kalender-benutzer", wer);
       localStorage.setItem("werkstatt-kalender-name", wer);
+      const oeffne = window.open.bind(window);
+      window.open = (...a) => { const w = oeffne(...a); if (w) { try { w.print = () => {}; } catch (e) { /* egal */ } } return w; };
     }, [name, einstellungen || JSON.stringify(config), JSON.stringify(entries), JSON.stringify(stoerungen), eigeneAnordnung || ""]);
     await p.goto(APP);
     await p.waitForTimeout(1100);
@@ -166,29 +174,45 @@ const ALTE_ANORDNUNG = JSON.stringify({ bloecke: { neuigkeiten: true, zahlen: tr
   const breite = await p.evaluate(() => { const r = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); return { block: r("[data-morgenrunde]"), gross: r('[data-m-gross="offen"]'), klein: r('[data-m-klein="da"]'), fenster: window.innerWidth }; });
   ok("(M7) Schmaler: bei 1600 px Fenster ist der Block höchstens 1040 px breit (große Kachel ≤ 520, kleine ≤ 170)", breite.block <= 1040 && breite.block >= 900 && breite.gross <= 520 && breite.klein <= 170, `Block ${breite.block}, groß ${breite.gross}, klein ${breite.klein} px`);
 
-  /* (M8) */
-  await p.locator('[data-m-gross="schichten"]').click();
+  /* (M8) Roberto 08.12.: „er muss unsere bekannte Übersicht sehen“ - der Klick öffnet das Schichtbericht-Blatt */
+  const blatt = await Promise.all([p.waitForEvent("popup", { timeout: 6000 }), p.locator('[data-m-gross="schichten"]').click()]).then((r) => r[0]).catch(() => null);
+  let bText = "";
+  if (blatt) { await blatt.waitForTimeout(700); bText = (await blatt.locator("body").innerText()).replace(/\s+/g, " "); await blatt.close(); }
   await p.waitForTimeout(300);
-  const ansichtText = (await mr(p).innerText()).replace(/\s+/g, " ");
-  const gruppen = await p.locator("[data-m-gruppe]").evaluateAll((els) => els.map((el) => el.children[0].innerText.replace(/\s+/g, " ").trim().toUpperCase() + " #" + el.querySelectorAll("[data-m-zeile]").length));
-  const z8 = await zeilenText(p);
-  ok("(M8) Eigene Ansicht mit „Zurück“, Kopf „4 · 170 min Ausfall“, keine Kacheln mehr", (await mr(p).getAttribute("data-m-ansicht")) === "schichten" && (await p.locator("[data-m-zurueck]").count()) === 1 && /letzte 3 Schichten\s*4 · 170 min Ausfall/.test(ansichtText) && (await p.locator("[data-m-gross], [data-m-klein]").count()) === 0, ansichtText.slice(0, 90));
-  ok("(M8) Drei Gruppen in zeitlicher Folge: Früh (2) · Spät (1) · Nacht (1), alle Di., 01.12.", gruppen.join(" | ") === "FRÜH · DI., 01.12. · 2 · 40 MIN #2 | SPÄT · DI., 01.12. · 1 · 95 MIN #1 | NACHT · DI., 01.12. · 1 · 35 MIN #1", gruppen.join(" | "));
-  ok("(M8) Je Bericht eine Zeile, offene zuerst; die laufende Frühschicht (Lichtschranke) fehlt", z8.length === 4 && /^LTA2\s*gemeldet 11:05 Kette springt am Umlenker offen ›$/.test(z8[0]) && /^VSM2\s*gemeldet 07:40 .* 25 min ›$/.test(z8[1]) && /^B2 Beschichtungsanlage\s*gemeldet 02:45 .* 35 min ›$/.test(z8[3]) && !z8.join().includes("Lichtschranke"), z8.join(" | ").slice(0, 200));
+  ok("(M8) Klick auf „letzte 3 Schichten“ öffnet das bekannte Blatt „Schichtbericht Störungen“ in einem eigenen Fenster", !!blatt && /Schichtbericht Störungen/.test(bText), blatt ? bText.slice(0, 80) : "kein Fenster – die Kachel öffnet etwas anderes");
+  ok("(M8) Im Blatt stehen die vier Berichte der drei Schichten (auch der von 02:45), nicht der der laufenden Frühschicht", /Kette springt/.test(bText) && /Greifer verliert/.test(bText) && /Presse steht/.test(bText) && /Lackpumpe/.test(bText) && !/Lichtschranke/.test(bText));
+  ok("(M8) Die Übersicht dahinter bleibt bei den Kacheln (keine Liste im Baustein)", (await mr(p).getAttribute("data-m-ansicht")) === "start" && (await p.locator("[data-m-klein]").count()) === 6 && (await p.locator("[data-m-zurueck]").count()) === 0);
+  ok("(M8) Die Kachel sagt, was sie öffnet (aria-label „… Schichtbericht öffnen“)", /Schichtbericht öffnen$/.test(await p.locator('[data-m-gross="schichten"]').getAttribute("aria-label")), await p.locator('[data-m-gross="schichten"]').getAttribute("aria-label"));
 
-  /* (M9) */
-  const vorKlick = ansichtText.includes("Schlauch an Zylinder 2 undicht");
-  await p.locator('[data-m-zeile="a3"]').click();
-  await p.waitForTimeout(200);
-  const mehr = (await p.locator('[data-m-mehr="a3"]').innerText()).replace(/\s+/g, " ");
-  const aufgeklappt = await p.locator('[data-m-zeile="a3"]').getAttribute("aria-expanded");
-  await p.locator('[data-m-zeile="a3"]').click();
-  await p.waitForTimeout(200);
-  ok("(M9) Ursache/Getan erst nach dem Klick auf die Zeile; zweiter Klick klappt zu", !vorKlick && aufgeklappt === "true" && /Ursache Schlauch an Zylinder 2 undicht Getan Schlauch erneuert Ausfall 95 min Bericht Nr\. 0416 · JO/.test(mehr) && (await p.locator("[data-m-mehr]").count()) === 0, mehr);
+  /* (M9) Ausweichweg: Wer das Blatt nicht sehen darf (Bearbeiter, Schichtbericht aus), bekommt die Liste im Baustein */
+  {
+    const NUR_MORGENRUNDE = JSON.stringify({ bloecke: { neuigkeiten: false, rueckblick: false, geburtstag: false, zahlen: false, quote: false, oee: false, uhr: false, heuteDa: false, stoerungen: false, tagesliste: false, pinnwand: false, links: false, einkauf: false, morgenrunde: true }, bausteine: [{ id: "morgenrunde", breite: 12 }], vorlage: "morgenkacheln" });
+    const berta = await rechner("Berta", null, NUR_MORGENRUNDE);
+    const pb = berta.p;
+    let fenster = 0; pb.on("popup", () => { fenster++; });
+    await pb.locator('[data-m-gross="schichten"]').click();
+    await pb.waitForTimeout(500);
+    const ansichtText = (await mr(pb).innerText()).replace(/\s+/g, " ");
+    const gruppen = await pb.locator("[data-m-gruppe]").evaluateAll((els) => els.map((el) => el.children[0].innerText.replace(/\s+/g, " ").trim().toUpperCase() + " #" + el.querySelectorAll("[data-m-zeile]").length));
+    const z8 = await zeilenText(pb);
+    ok("(M9) Ohne Recht auf den Schichtbericht: kein Fenster, sondern die Liste mit „Zurück“, Kopf „4 · 170 min Ausfall“", fenster === 0 && (await mr(pb).getAttribute("data-m-ansicht")) === "schichten" && (await pb.locator("[data-m-zurueck]").count()) === 1 && /letzte 3 Schichten\s*4 · 170 min Ausfall/.test(ansichtText) && (await pb.locator("[data-m-gross], [data-m-klein]").count()) === 0, ansichtText.slice(0, 90));
+    ok("(M9) Drei Gruppen in zeitlicher Folge: Früh (2) · Spät (1) · Nacht (1), alle Di., 01.12.", gruppen.join(" | ") === "FRÜH · DI., 01.12. · 2 · 40 MIN #2 | SPÄT · DI., 01.12. · 1 · 95 MIN #1 | NACHT · DI., 01.12. · 1 · 35 MIN #1", gruppen.join(" | "));
+    ok("(M9) Je Bericht eine Zeile, offene zuerst; die laufende Frühschicht (Lichtschranke) fehlt", z8.length === 4 && /^LTA2\s*gemeldet 11:05 Kette springt am Umlenker offen ›$/.test(z8[0]) && /^VSM2\s*gemeldet 07:40 .* 25 min ›$/.test(z8[1]) && /^B2 Beschichtungsanlage\s*gemeldet 02:45 .* 35 min ›$/.test(z8[3]) && !z8.join().includes("Lichtschranke"), z8.join(" | ").slice(0, 200));
+    const vorKlick = ansichtText.includes("Schlauch an Zylinder 2 undicht");
+    await pb.locator('[data-m-zeile="a3"]').click();
+    await pb.waitForTimeout(200);
+    const mehr = (await pb.locator('[data-m-mehr="a3"]').innerText()).replace(/\s+/g, " ");
+    const aufgeklappt = await pb.locator('[data-m-zeile="a3"]').getAttribute("aria-expanded");
+    await pb.locator('[data-m-zeile="a3"]').click();
+    await pb.waitForTimeout(200);
+    ok("(M9) Ursache/Getan erst nach dem Klick auf die Zeile; zweiter Klick klappt zu", !vorKlick && aufgeklappt === "true" && /Ursache Schlauch an Zylinder 2 undicht Getan Schlauch erneuert Ausfall 95 min Bericht Nr\. 0416 · JO/.test(mehr) && (await pb.locator("[data-m-mehr]").count()) === 0, mehr);
+    await pb.locator("[data-m-zurueck]").click();
+    await pb.waitForTimeout(200);
+    ok("(M9) „Zurück zur Übersicht“ führt zu den Kacheln", (await mr(pb).getAttribute("data-m-ansicht")) === "start" && (await pb.locator("[data-m-klein]").count()) === 6);
+    await berta.ctx.close();
+  }
 
   /* (M10) */
-  await p.locator("[data-m-zurueck]").click();
-  await p.waitForTimeout(200);
   const wiederStart = (await mr(p).getAttribute("data-m-ansicht")) === "start" && (await p.locator("[data-m-klein]").count()) === 6;
   await p.locator('[data-m-gross="offen"]').click();
   await p.waitForTimeout(300);
@@ -196,7 +220,7 @@ const ALTE_ANORDNUNG = JSON.stringify({ bloecke: { neuigkeiten: true, zahlen: tr
   await p.locator('[data-m-zeile="a5"]').click();
   await p.waitForTimeout(200);
   const tun = await p.locator('[data-m-mehr="a5"]').evaluate((el) => { const dd = [...el.querySelectorAll("dd")].find((d) => d.innerText.includes("Teil ist bestellt")); return dd ? getComputedStyle(dd).color : ""; });
-  ok("(M10) „Zurück“ führt zu den Kacheln; „Störungen offen“: zwei Zeilen, jüngste zuerst, mit „seit gestern“ und „seit 4 Tagen“", wiederStart && z10.length === 2 && /^LTA2\s*seit gestern .* offen ›$/.test(z10[0]) && /^VSM2\s*seit 4 Tagen .* offen ›$/.test(z10[1]), z10.join(" | "));
+  ok("(M10) „Störungen offen“ bleibt die Liste im Baustein: zwei Zeilen, jüngste zuerst, mit „seit gestern“ und „seit 4 Tagen“", wiederStart && z10.length === 2 && /^LTA2\s*seit gestern .* offen ›$/.test(z10[0]) && /^VSM2\s*seit 4 Tagen .* offen ›$/.test(z10[1]), z10.join(" | "));
   ok("(M10) „Noch zu tun“ steht nach dem Klick da, in Rot", tun === "rgb(178, 58, 52)", tun);
   await p.locator("[data-m-zurueck]").click();
   await p.waitForTimeout(200);

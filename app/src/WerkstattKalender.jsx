@@ -14338,7 +14338,10 @@ function App() {
               .sort((a, b) => (b.offen === true) - (a.offen === true) || (Number(b.ausfallzeit) || 0) - (Number(a.ausfallzeit) || 0))
               .map((s) => zeileAus(s, gemeldet(s))),
           })) : [];
-          return <Morgenrunde datumText={tagKurz(todayKey, true)} klein={klein} zeigStoerungen={stoerDarf} offene={offene} schichten={schichten} />;
+          // „Letzte 3 Schichten“ öffnet das bekannte Schichtbericht-Blatt (Roberto 08.12.) -
+          // dasselbe wie der Knopf „Schichtbericht“ im Störungs-Bereich, mit demselben Recht.
+          return <Morgenrunde datumText={tagKurz(todayKey, true)} klein={klein} zeigStoerungen={stoerDarf} offene={offene} schichten={schichten}
+            onSchichtbericht={!bearbeiten && sichtbar("SCHICHTBERICHT") ? oeffneSchichtbericht : null} />;
         })();
         const bausteinInhalt = {
           kennzahlen: abschnitt.kennzahlen,
