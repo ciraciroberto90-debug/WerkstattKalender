@@ -1241,6 +1241,58 @@ const fotoEindampfen = (quelle) => new Promise((resolve, reject) => {
 const neuerFotoName = (datum) => `foto-${datum}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.jpg`;
 // Verweise im Eintrag normalisieren - fremde/alte Stände dürfen nie crashen.
 const fotoListeVon = (e) => (Array.isArray(e && e.fotos) ? e.fotos.filter((f) => f && typeof f.datei === "string" && f.datei) : []);
+/* ---------- Videos am Störbericht (Roll-out 94, Roberto 08.12.: „Fotos oder Videos
+   einfügen in Störberichten und auch in vorhandene … beim Bearbeiten") ----------
+   Ein Video lässt sich im Browser nicht eindampfen wie ein Bild - es geht 1:1 in
+   denselben Unterordner "Fotos". Deshalb gibt es eine Obergrenze je Datei: Das
+   Programm reicht eine Datei in EINEM Stück an den Rahmen weiter. Bis zu welcher
+   Größe das auf dem Laufwerk trägt, ist noch NICHT gemessen (Roll-out 94) - die
+   Grenze ist deshalb vorsichtig gewählt und steht nur hier.
+   Erkannt wird ein Video am DATEINAMEN (video-… bzw. Endung), nicht an einem
+   eigenen Feld: Der Verweis bleibt derselbe wie beim Foto, und ältere Fassungen
+   auf anderen Rechnern reichen ihn unverändert durch. */
+const VIDEO_MAX_MB = 100;
+const VIDEO_ENDUNG = /\.(mp4|m4v|mov|webm|3gp|avi|mkv|wmv)$/i;
+const istVideoDatei = (name) => /^video-/i.test(String(name || "")) || VIDEO_ENDUNG.test(String(name || ""));
+// Die gewählte Datei: Der Browser nennt die Art; fehlt sie (kommt bei .mov am
+// Windows-Rechner vor), entscheidet die Endung.
+const istVideoQuelle = (datei) => /^video\//i.test(String((datei && datei.type) || "")) || VIDEO_ENDUNG.test(String((datei && datei.name) || ""));
+// Die Endung des Originals bleibt erhalten - an ihr erkennt Windows den Player,
+// wenn jemand die Datei von Hand im Ordner öffnet.
+const neuerVideoName = (datum, quellName) => {
+  const m = /\.([a-z0-9]{2,4})$/i.exec(String(quellName || ""));
+  return `video-${datum}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.${(m ? m[1] : "mp4").toLowerCase()}`;
+};
+const groesseText = (bytes) => {
+  const mb = (Number(bytes) || 0) / 1048576;
+  if (mb < 1) return `${Math.max(1, Math.round((Number(bytes) || 0) / 1024))} kB`;
+  return mb >= 10 ? `${Math.round(mb)} MB` : `${mb.toFixed(1).replace(".", ",")} MB`;
+};
+// Nur die BILDER eines Eintrags - für Stellen, die Bilder drucken oder als
+// Vorschau laden (ein Video dort als Bild zu laden hieße: bis zu 100 MB holen
+// und dann doch nichts zeigen).
+const bilderVon = (e) => fotoListeVon(e).filter((f) => !istVideoDatei(f.datei));
+// Abspielen in der Großansicht. Kann der Rechner das Format nicht (etwa ein
+// .mov vom iPhone), steht dort der Grund samt Fundort der Datei - statt eines
+// schwarzen Kastens, bei dem niemand weiß, ob das Video überhaupt da ist.
+function VideoSpieler({ url, datei }) {
+  const [kaputt, setKaputt] = useState(false);
+  useEffect(() => { setKaputt(false); }, [url]);
+  if (kaputt) {
+    return (
+      <div data-video-fehler onClick={(ev) => ev.stopPropagation()} style={{ color: "#C9CED4", fontSize: "14px", lineHeight: 1.5, padding: "40px 48px", border: "1px dashed #4A525B", borderRadius: "10px", maxWidth: "620px", textAlign: "center" }}>
+        🎬 Dieses Video lässt sich hier nicht abspielen - das Format kennt dieser Rechner nicht.
+        {datei
+          ? <> Die Datei liegt im Datenordner unter <strong>Fotos\{datei}</strong> und lässt sich dort mit dem Windows-Player öffnen.</>
+          : " Nach dem Speichern liegt sie im Datenordner unter Fotos und lässt sich dort mit dem Windows-Player öffnen."}
+      </div>
+    );
+  }
+  return (
+    <video data-video-spieler src={url} controls preload="metadata" onError={() => setKaputt(true)} onClick={(ev) => ev.stopPropagation()}
+      style={{ maxWidth: "86vw", maxHeight: "70vh", borderRadius: "10px", boxShadow: "0 18px 60px rgba(0,0,0,0.5)", backgroundColor: "#000" }} />
+  );
+}
 /* Übergabe-Mappe an die Vertretung (Roll-out 69, Roberto 09.10.: „listet alle von mir
    ausgewählten Punkte auf - offene Störungen, To-dos, Backlog mit Fotos, Notizen zum
    Eintragen; digital und zum Ausdrucken, mit Abhak-Funktion“). Eine Mappe ist ein
@@ -7804,7 +7856,9 @@ function App() {
   const uebergabeWer = () => angemeldet || zettelName || "";
   // Schnappschuss eines Punktes aus seinem Ursprung - Text, Anlage, Frist, Foto-Verweise
   const uebergabePunktAus = (art, o) => {
-    const basis = { key: `${art}:${o.id}`, art, refId: o.id, erledigt: null, fotos: fotoListeVon(o) };
+    // Nur BILDER wandern in die Mappe (bilderVon): Sie wird gedruckt, und ihre
+    // Vorschau lädt jedes Foto - ein Video am Störbericht bleibt am Bericht.
+    const basis = { key: `${art}:${o.id}`, art, refId: o.id, erledigt: null, fotos: bilderVon(o) };
     if (art === "STOERUNG") return { ...basis, nr: stoerNrLang(o), anlage: o.anlage || "", text: [o.stoerung, o.nochZuTun ? "Noch zu tun: " + o.nochZuTun : ""].filter(Boolean).join(" · "), bis: "", wer: o.melder || "", prio: "" };
     if (art === "TODO") return { ...basis, nr: "", anlage: "", text: o.name || "", von: o.von || "", bis: o.bis || "", zusatz: o.bemerkung || "", wer: o.wer || "", prio: o.prio || "" };
     if (art === "ARBEIT") return { ...basis, nr: "", anlage: o.name || "", text: o.note || "", bis: o.geplant || "", zusatz: o.prio === "hoch" ? "hohe Prio" : "", wer: o.wer || "", prio: o.prio || "" };
@@ -7992,7 +8046,9 @@ function App() {
      schreibt sie in den Datenordner, Abbrechen hinterlässt keine Waisen)
      und fotosWeg (zum Löschen vorgemerkte Dateinamen - gelöscht wird erst
      NACH dem erfolgreichen Speichern des Eintrags). */
-  const fotoUrl = (datei) => {
+  // groesse (nur bei Videos gesetzt) verlängert die Lese-Frist - ein Video
+  // von 80 MB braucht über das Laufwerk länger als ein Foto.
+  const fotoUrl = (datei, groesse) => {
     const m = fotoUrlsRef.current;
     const alt = m.get(datei);
     if (typeof alt === "string" && alt !== "") return alt; // geladen
@@ -8016,7 +8072,7 @@ function App() {
       }
       setFotoTick((t) => t + 1);
     };
-    sharedFile.fotoLesen(datei).then((file) => {
+    sharedFile.fotoLesen(datei, groesse).then((file) => {
       if (file) { m.set(datei, URL.createObjectURL(file)); setFotoTick((t) => t + 1); }
       else if (sharedFile.fotosVerfuegbar()) { m.set(datei, null); setFotoTick((t) => t + 1); }
       else spaeterNochmal();
@@ -8043,10 +8099,28 @@ function App() {
     fotoUrlsRef.current.delete(datei);
   };
   // Datei-Auswahl (am Handy inkl. Kamera): eindampfen und in den Draft legen.
-  const fotoHinzufuegen = async (ev, setDraft) => {
+  const fotoHinzufuegen = async (ev, setDraft, mitVideo = false) => {
     const dateien = Array.from(ev.target.files || []);
     ev.target.value = ""; // gleiche Datei nochmal wählbar
     for (const datei of dateien) {
+      // Videos (nur wo der Dialog sie anbietet - bisher der Störbericht): Die
+      // Datei wird unverändert übernommen. Zu große werden mit Grund
+      // abgewiesen, BEVOR irgendetwas in den Datenordner geschrieben wird.
+      if (mitVideo && istVideoQuelle(datei)) {
+        if (datei.size > VIDEO_MAX_MB * 1048576) {
+          setErr(`„${datei.name}" ist mit ${groesseText(datei.size)} zu groß - ein Video darf höchstens ${VIDEO_MAX_MB} MB haben. Bitte kürzer aufnehmen oder kürzen.`);
+          continue;
+        }
+        if (!datei.size) { setErr(`„${datei.name}" ist leer - übersprungen.`); continue; }
+        const neu = {
+          neuId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          datei: neuerVideoName(todayKey, datei.name), blob: datei, url: URL.createObjectURL(datei),
+          wer: (localStorage.getItem(nsKey("werkstatt-kalender-name")) || "").trim(),
+          ts: new Date().toISOString(), groesse: datei.size,
+        };
+        setDraft((d) => (d ? { ...d, fotosNeu: [...(d.fotosNeu || []), neu] } : d));
+        continue;
+      }
       try {
         const blob = await fotoEindampfen(datei);
         const neu = {
@@ -8070,7 +8144,8 @@ function App() {
     for (const neu of draft.fotosNeu || []) {
       try {
         await sharedFile.fotoSpeichern(neu.datei, neu.blob);
-        verweise.push({ datei: neu.datei, wer: neu.wer, ts: neu.ts });
+        // groesse steht nur am Video: Die Kachel zeigt sie, ohne die Datei zu laden.
+        verweise.push({ datei: neu.datei, wer: neu.wer, ts: neu.ts, ...(neu.groesse ? { groesse: neu.groesse } : {}) });
         try { URL.revokeObjectURL(neu.url); } catch (e) { /* egal */ }
       } catch (e) { fehlgeschlagen++; }
     }
@@ -8093,8 +8168,8 @@ function App() {
   };
   // Anzeigeliste eines Drafts: gespeicherte + frisch angehängte Fotos.
   const fotoAnzeigeliste = (draft) => [
-    ...(draft.fotos || []).map((f) => ({ datei: f.datei, wer: f.wer, ts: f.ts })),
-    ...(draft.fotosNeu || []).map((n) => ({ neuId: n.neuId, url: n.url, wer: n.wer, ts: n.ts })),
+    ...(draft.fotos || []).map((f) => ({ datei: f.datei, wer: f.wer, ts: f.ts, groesse: f.groesse, video: istVideoDatei(f.datei) })),
+    ...(draft.fotosNeu || []).map((n) => ({ neuId: n.neuId, url: n.url, wer: n.wer, ts: n.ts, groesse: n.groesse, video: istVideoDatei(n.datei) })),
   ];
   // Ein Foto aus dem Draft nehmen (✕ an der Kachel oder in der Großansicht).
   const fotoAusDraft = (setDraft, eintrag) => {
@@ -8113,8 +8188,10 @@ function App() {
     });
   };
   // Der Foto-Bereich in den Dialogen. nurAnsehen: Ansichts-Modus der Störung.
-  const fotoFeld = (draft, setDraft, nurAnsehen = false) => {
+  // mitVideo: der Dialog nimmt auch Videos an (Störbericht, seit 08.12.).
+  const fotoFeld = (draft, setDraft, nurAnsehen = false, mitVideo = false) => {
     const liste = fotoAnzeigeliste(draft);
+    const hatVideo = liste.some((f) => f.video);
     const kannAnhaengen = !nurAnsehen && sharedFile.fotosVerfuegbar();
     // In der Ansicht ohne Fotos: nichts zeigen. Im BEARBEITEN-Modus dagegen
     // erscheint der Bereich IMMER - Roberto fand die Funktion am 24.08. nicht,
@@ -8124,26 +8201,38 @@ function App() {
     return (
       <div style={{ borderTop: "1px solid #E2E4E7", paddingTop: "10px" }}>
         <div className="text-xs font-extrabold uppercase mb-1.5" style={{ color: "#8A9099", letterSpacing: "0.6px" }}>
-          Fotos <span className="font-normal normal-case" style={{ letterSpacing: 0 }}>(freiwillig)</span>
+          {mitVideo || hatVideo ? "Fotos und Videos" : "Fotos"} <span className="font-normal normal-case" style={{ letterSpacing: 0 }}>(freiwillig)</span>
         </div>
         <div className="flex gap-2 items-start flex-wrap">
           {liste.map((f, i) => {
-            const url = f.neuId ? f.url : fotoUrl(f.datei);
+            // Ein Video wird für die Kachel NICHT geladen (bis zu 100 MB je
+            // Datei) - geholt wird es erst beim Klick, in der Großansicht.
+            const url = f.video ? "" : (f.neuId ? f.url : fotoUrl(f.datei));
+            const wort = f.video ? "Video" : "Foto";
             return (
               <div key={f.neuId || f.datei} className="relative">
                 <button
                   onClick={() => setFotoGross({ fotos: liste, index: i, setDraft: nurAnsehen ? null : setDraft })}
-                  aria-label={`Foto ${i + 1} groß ansehen`}
-                  style={{ display: "block", width: "104px", height: "78px", borderRadius: "8px", border: "1px solid #D6D9DC", overflow: "hidden", backgroundColor: "#EDEFF2" }}
+                  aria-label={`${wort} ${i + 1} groß ansehen`}
+                  data-anhang={f.video ? "video" : "foto"}
+                  style={{ display: "block", width: "104px", height: "78px", borderRadius: "8px", border: "1px solid #D6D9DC", overflow: "hidden", backgroundColor: f.video ? "#22262B" : "#EDEFF2" }}
                 >
-                  {url
-                    ? <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    : <span className="text-xs" style={{ color: "#8A9099", textAlign: "center" }}>{url === null ? `📷 ${fotoFehltGrund()}` : "📷 lädt …"}</span>}
+                  {f.video
+                    ? (
+                      <span className="flex flex-col items-center justify-center text-xs font-bold" style={{ color: "#fff", height: "100%", lineHeight: 1.3 }}>
+                        <span style={{ fontSize: "20px" }}>▶</span>
+                        Video
+                        {f.groesse ? <span className="font-normal" style={{ color: "#C9CED4" }}>{groesseText(f.groesse)}</span> : null}
+                      </span>
+                    )
+                    : url
+                      ? <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      : <span className="text-xs" style={{ color: "#8A9099", textAlign: "center" }}>{url === null ? `📷 ${fotoFehltGrund()}` : "📷 lädt …"}</span>}
                 </button>
                 {!nurAnsehen && (
                   <button
                     onClick={() => fotoAusDraft(setDraft, f)}
-                    aria-label={`Foto ${i + 1} entfernen`}
+                    aria-label={`${wort} ${i + 1} entfernen`}
                     className="absolute text-white"
                     style={{ top: "-6px", right: "-6px", width: "20px", height: "20px", borderRadius: "50%", backgroundColor: "#22262B", fontSize: "11px", lineHeight: 1 }}
                   >✕</button>
@@ -8156,8 +8245,8 @@ function App() {
               className="flex flex-col items-center justify-center text-xs font-bold cursor-pointer"
               style={{ width: "104px", height: "78px", border: "2px dashed #C9CED4", borderRadius: "8px", backgroundColor: "#FAFBFC", color: "#5B6572", textAlign: "center" }}
             >
-              📷<span>Foto<br />hinzufügen</span>
-              <input type="file" accept="image/*" multiple hidden onChange={(ev) => fotoHinzufuegen(ev, setDraft)} aria-label="Foto hinzufügen" />
+              📷<span>{mitVideo ? <>Foto / Video<br />hinzufügen</> : <>Foto<br />hinzufügen</>}</span>
+              <input type="file" accept={mitVideo ? "image/*,video/*" : "image/*"} multiple hidden onChange={(ev) => fotoHinzufuegen(ev, setDraft, mitVideo)} aria-label={mitVideo ? "Foto oder Video hinzufügen" : "Foto hinzufügen"} />
             </label>
           )}
         </div>
@@ -8165,6 +8254,7 @@ function App() {
           <div className="text-xs mt-1.5" style={{ color: "#8A9099" }}>
             Vom Handy öffnet der Knopf die Kamera oder Galerie, am Rechner die Dateiauswahl. Die Fotos liegen im
             Datenordner (<strong>Fotos/…</strong>), nicht in der gemeinsamen Datei - die bleibt klein.
+            {mitVideo ? ` Videos gehen unverkleinert in denselben Ordner - höchstens ${VIDEO_MAX_MB} MB je Video.` : ""}
           </div>
         )}
         {!nurAnsehen && !kannAnhaengen && (() => {
@@ -8220,6 +8310,16 @@ function App() {
     setFotoGross(null);
     setArbeitModal(null);
   };
+  // Ein geladenes Video belegt bis zu 100 MB Arbeitsspeicher. Anders als die
+  // kleinen Bilder bleibt es deshalb nicht im Vorrat liegen: Sobald die
+  // Großansicht zu ist oder weiterblättert, wird es wieder freigegeben.
+  const videoOffenRef = useRef(null);
+  useEffect(() => {
+    const f = fotoGross ? fotoGross.fotos[fotoGross.index] : null;
+    const jetzt = f && !f.neuId && istVideoDatei(f.datei) ? f.datei : null;
+    if (videoOffenRef.current && videoOffenRef.current !== jetzt) fotoVergiss(videoOffenRef.current);
+    videoOffenRef.current = jetzt;
+  }, [fotoGross]);
   // Großansicht: Esc schließt, Pfeiltasten blättern. capture + stopPropagation,
   // damit Esc nicht zusätzlich den darunterliegenden Dialog schließt.
   useEffect(() => {
@@ -16119,7 +16219,8 @@ function App() {
       {fotoGross && (() => {
         const f = fotoGross.fotos[fotoGross.index];
         if (!f) return null;
-        const url = f.neuId ? f.url : fotoUrl(f.datei);
+        const video = !!f.video || istVideoDatei(f.datei);
+        const url = f.neuId ? f.url : fotoUrl(f.datei, f.groesse);
         const blaettern = (schritt) => setFotoGross((g) => (g ? { ...g, index: (g.index + schritt + g.fotos.length) % g.fotos.length } : g));
         return (
           <div
@@ -16130,12 +16231,14 @@ function App() {
             onClick={() => setFotoGross(null)}
           >
             <div style={{ color: "#C9CED4", fontSize: "13px" }} onClick={(ev) => ev.stopPropagation()}>
-              Foto {fotoGross.index + 1} von {fotoGross.fotos.length}
-              {f.ts ? ` · aufgenommen ${new Date(f.ts).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+              {video ? "Video" : "Foto"} {fotoGross.index + 1} von {fotoGross.fotos.length}
+              {f.ts ? ` · ${video ? "angehängt" : "aufgenommen"} ${new Date(f.ts).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
               {f.wer ? ` · ${f.wer}` : ""}
             </div>
             {url
-              ? <img src={url} alt="" style={{ maxWidth: "86vw", maxHeight: "70vh", borderRadius: "10px", boxShadow: "0 18px 60px rgba(0,0,0,0.5)" }} onClick={(ev) => ev.stopPropagation()} />
+              ? (video
+                ? <VideoSpieler url={url} datei={f.neuId ? "" : f.datei} />
+                : <img src={url} alt="" style={{ maxWidth: "86vw", maxHeight: "70vh", borderRadius: "10px", boxShadow: "0 18px 60px rgba(0,0,0,0.5)" }} onClick={(ev) => ev.stopPropagation()} />)
               : <div style={{ color: "#8A9099", fontSize: "14px", padding: "60px 80px", border: "1px dashed #4A525B", borderRadius: "10px" }} onClick={(ev) => ev.stopPropagation()}>
                   {url === null
                     ? (sharedFile.fotosVerfuegbar()
@@ -16143,7 +16246,7 @@ function App() {
                       : sharedFile.fotoLage() === "bruecke"
                         ? "📷 Für Fotos ist die Programm-ZIP zu alt - einmal die aktuelle ZIP einspielen, die Bilder liegen sicher im Datenordner."
                         : "📷 Der Foto-Ordner ist nicht verbunden - im Foto-Bereich eines Eintrags freigeben, dann erscheinen die Bilder.")
-                    : "📷 Bild lädt …"}
+                    : (video ? "🎬 Video lädt … (große Dateien brauchen einen Moment)" : "📷 Bild lädt …")}
                 </div>}
             <div className="flex gap-2 flex-wrap justify-center" onClick={(ev) => ev.stopPropagation()}>
               {fotoGross.fotos.length > 1 && (
@@ -16157,7 +16260,7 @@ function App() {
                   onClick={() => { fotoAusDraft(fotoGross.setDraft, f); setFotoGross(null); }}
                   className="font-bold rounded-lg text-white"
                   style={{ fontSize: "13px", padding: "8px 18px", backgroundColor: "#B23A34" }}
-                >Foto löschen</button>
+                >{video ? "Video löschen" : "Foto löschen"}</button>
               )}
               <button onClick={() => setFotoGross(null)} className="font-bold rounded-lg text-white" style={{ fontSize: "13px", padding: "8px 18px", backgroundColor: "#3A424B" }}>Schließen (Esc)</button>
             </div>
@@ -16247,7 +16350,7 @@ function App() {
                     )}
                   </div>
                   {feld("⚠ Störungs Beschreibung", sDraft.stoerung)}
-                  {/* Fotos: in der Ansicht nur zum Anschauen (Großansicht per Klick) */}
+                  {/* Fotos und Videos: in der Ansicht nur zum Anschauen (Großansicht per Klick) */}
                   {fotoFeld(sDraft, setSDraft, true)}
                   {feld("🔍 Störungs Ursache", sDraft.ursache)}
                   {feld("🔧 Sofort Maßnahme", sDraft.getan)}
@@ -16537,26 +16640,27 @@ function App() {
                   )}
                 </div>
 
-                {/* Zeile 4: Bearbeiter (Pflicht, leer) · Ersatzteile (bald) · Fotos (bald) */}
+                {/* Zeile 4: Bearbeiter (Pflicht, leer) · Ersatzteile (bald) */}
                 <div className="flex gap-4 flex-wrap items-start">
                   <div>
                     {etikett("Bearbeiter (Kürzel)", true)}
                     <input value={sDraft.melder} onChange={(ev) => setSDraft({ ...sDraft, melder: ev.target.value })} placeholder="z. B. RC" aria-label="Bearbeiter (Kürzel)" className="text-sm border rounded-lg px-3 py-2" style={{ ...feldRand, width: "160px", borderColor: kuerzelDa ? "#D6D9DC" : "#E7B9B3" }} />
                   </div>
-                  {/* Ersatzteile und Fotos: ausgegraut mit "Bald" (Roberto 28.09.) -
-                      der Technische Einkauf und der Foto-Weg kommen als eigener
-                      Schritt; vorhandene Angaben älterer Berichte bleiben lesbar. */}
+                  {/* Ersatzteile: ausgegraut mit "Bald" (Roberto 28.09.) - der
+                      Technische Einkauf kommt als eigener Schritt; vorhandene
+                      Angaben älterer Berichte bleiben lesbar. */}
                   <div className="flex-1" style={{ minWidth: "220px", opacity: 0.55 }} data-bald="ersatzteile">
                     {etikett(<>🧩 Ersatzteile / Material{bald}</>)}
                     <input value={sDraft.ersatzteile || ""} disabled readOnly placeholder="kommt mit dem Technischen Einkauf" aria-label="Ersatzteile / Material (bald)" className="w-full text-sm border rounded-lg px-3 py-2" style={{ ...feldRand, backgroundColor: "#F4F5F6", cursor: "not-allowed" }} />
                   </div>
-                  <div className="flex-1" style={{ minWidth: "220px", opacity: 0.55 }} data-bald="fotos">
-                    {etikett(<>📷 Fotos{bald}</>)}
-                    <div className="text-sm rounded-lg px-3 py-2 border" style={{ ...feldRand, backgroundColor: "#F4F5F6", color: "#A6AEB6", cursor: "not-allowed" }} aria-label="Fotos (bald)">
-                      {(sDraft.fotos || []).length + (sDraft.fotosNeu || []).length > 0 ? `${(sDraft.fotos || []).length + (sDraft.fotosNeu || []).length} Foto(s) am Bericht` : "kommt in einem späteren Schritt"}
-                    </div>
-                  </div>
                 </div>
+
+                {/* Fotos und Videos (Roberto 08.12.: „Fotos oder Videos einfügen in
+                    Störberichten und auch in vorhandene … beim Bearbeiten") - derselbe
+                    Foto-Bereich wie an Backlog und To-do, hier zusätzlich mit Videos.
+                    Die Maske ist für neue und vorhandene Berichte dieselbe; das Feld
+                    stand vom 28.09. bis 08.12. ausgegraut mit „Bald". */}
+                <div data-stoer-anhang>{fotoFeld(sDraft, setSDraft, false, true)}</div>
 
                 {!kannSpeichern && (
                   <div className="text-xs rounded-lg px-3 py-2" style={{ color: "#B23A34", backgroundColor: "#FBEAE8" }}>

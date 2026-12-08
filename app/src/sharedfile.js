@@ -2317,6 +2317,13 @@ function createSharedStore(cfg) {
      Fehler beim Löschen brechen NIE das Speichern des Eintrags - eine
      verwaiste Bilddatei ist ärgerlich, ein verlorener Eintrag wäre schlimm. */
   const FOTO_ORDNER = "Fotos";
+  // Videos (seit 08.12.) liegen im selben Ordner und sind um Größenordnungen
+  // schwerer als ein Foto. Ab dieser Größe gilt eine Datei hier als "groß".
+  const GROSSE_DATEI_AB = 8 * 1024 * 1024;
+  // Lese-Frist nach Größe: mindestens die übliche, sonst 1 s je MB - das
+  // verträgt noch eine Leitung, die nur 1 MB in der Sekunde schafft. Für
+  // Fotos (unter 1 MB) ändert sich damit nichts.
+  const fristFuerGroesse = (bytes) => Math.max(FRIST_LESEN, Math.ceil((Number(bytes) || 0) / 1048576) * 1000);
   // Gibt es die Ordner-Freigabe samt Unterordner-Fähigkeit? (Programm-Rahmen
   // vor dem 26.08. können keine Unterordner anlegen - dort fehlt die Methode
   // am Ordner-Verweis, und die Funktion bleibt ehrlich still.)
@@ -2355,19 +2362,33 @@ function createSharedStore(cfg) {
     let probe = null;
     try {
       const kontrolle = await ordner.getFileHandle(dateiName);
-      probe = await mitFrist(() => kontrolle.getFile(), FRIST_LESEN, "Die Kontroll-Lesung der Fotodatei");
+      // Große Dateien im PROGRAMM: getFile() holte dort die ganze Datei noch
+      // einmal über das Laufwerk zurück - bei einem Video doppelte Übertragung
+      // und doppelter Arbeitsspeicher, und die 15-Sekunden-Frist risse auf
+      // einer langsamen Leitung (dann stünde „nicht geschrieben" da, obwohl
+      // die Datei liegt). Dafür genügt der Kurzblick: die Größe laut Laufwerk.
+      // Der Rahmen schreibt über Zwischendatei + Umbenennen, eine halbe Datei
+      // unter dem Zielnamen gibt es also nicht. Fotos bleiben beim vollen
+      // Zurücklesen; ohne Kurzblick (Browser, Rahmen vor dem 21.09.) wird
+      // gelesen wie bisher - mit einer Frist, die mit der Größe wächst.
+      if (blob.size > GROSSE_DATEI_AB && typeof kontrolle.kurz === "function") {
+        const blick = await mitFrist(() => kontrolle.kurz(), FRIST_LESEN, "Der Kontroll-Blick auf die Datei");
+        if (blick) probe = { size: blick.size };
+      }
+      if (!probe) probe = await mitFrist(() => kontrolle.getFile(), fristFuerGroesse(blob.size), "Die Kontroll-Lesung der Fotodatei");
     } catch (e) { probe = null; }
     if (!probe || probe.size !== blob.size) {
       throw new Error(`Die Fotodatei „${dateiName}" ist nach dem Schreiben nicht vollständig lesbar (${probe ? probe.size : 0} von ${blob.size} Bytes) - Laufwerk oder Dateityp-Filter prüfen.`);
     }
     return true;
   }
-  async function fotoLesen(dateiName) {
+  // groesse (freiwillig, steht am Verweis eines Videos) verlängert die Frist.
+  async function fotoLesen(dateiName, groesse) {
     if (!fotosVerfuegbar()) return null;
     try {
       const ordner = await folderHandle.getDirectoryHandle(FOTO_ORDNER);
       const handle = await ordner.getFileHandle(dateiName);
-      return await mitFrist(() => handle.getFile(), FRIST_LESEN, "Das Lesen der Fotodatei");
+      return await mitFrist(() => handle.getFile(), fristFuerGroesse(groesse), "Das Lesen der Fotodatei");
     } catch (e) {
       return null; // Datei fehlt oder Ordner nicht lesbar - der Aufrufer zeigt einen Platzhalter
     }

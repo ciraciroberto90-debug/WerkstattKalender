@@ -657,8 +657,9 @@ Störungen, nicht den Rest.
   **Bearbeiter-Kürzel leer** (jeder trägt sich selbst ein). Pflicht:
   Anlage, Beschreibung, Schicht, Status, Kürzel; bei Erledigt zusätzlich
   Ursache und Maßnahme (bei Offen dürfen die noch fehlen). „Behoben am" ist
-  weg, die Uhrzeit des Speicherns gilt. Ersatzteile und Fotos stehen
-  ausgegraut mit **BALD**, Weiterleiten ebenso. Die Anlagen-Liste ist eine
+  weg, die Uhrzeit des Speicherns gilt. Ersatzteile stehen ausgegraut mit
+  **BALD**, Weiterleiten ebenso; **Fotos und Videos sind seit dem 08.12.
+  frei** (siehe „Störbericht erfassen"). Die Anlagen-Liste ist eine
   eigene, scrollbare Liste: Klick ins Feld öffnet sie, Tippen filtert, Klick
   übernimmt.
 - **Zwischendateien-Reste im Datenordner (seit dem 28.09.):** Dateien wie
@@ -1116,8 +1117,29 @@ die Treffer als flache Liste.
   (Ursache und Maßnahme Pflicht bei *Erledigt*; bei *Offen* dürfen sie noch fehlen).
 - bei Status *Offen* zusätzlich **Zu Planende Maßnahme**.
 - **Bearbeiter (Kürzel) \*** – bleibt leer, wer schreibt trägt sich selbst ein.
-- **Ersatzteile / Material**, **Fotos** und **Weiterleiten** sind ausgegraut mit
+- **Ersatzteile / Material** und **Weiterleiten** sind ausgegraut mit
   „BALD" – sie kommen als eigener Schritt.
+- **Fotos und Videos (seit dem 08.12., Roll-out 94)** – unten in der Maske, beim
+  Erfassen **und beim Bearbeiten eines vorhandenen Berichts** (Bericht öffnen →
+  🔓 Bearbeiten). Die Kachel **Foto / Video hinzufügen** öffnet die
+  Dateiauswahl; mehrere Dateien auf einmal gehen.
+  - **Fotos** werden wie am Backlog verkleinert (längste Kante 1600 px).
+  - **Videos** gehen unverkleinert, **höchstens 100 MB je Video** – ein größeres
+    wird mit Meldung abgewiesen. Die Grenze ist vorläufig: Wie große Videos das
+    Programm über das Laufwerk verträgt, ist noch nicht gemessen.
+  - Alles liegt im Datenordner unter **Fotos\\** (Bilder `foto-…jpg`, Videos
+    `video-…` mit der Endung des Originals); im Bericht steht nur der Verweis.
+  - In der Maske und in der Ansicht steht ein Video als dunkle Kachel **▶ Video**
+    mit Größe. Erst der **Klick** lädt es und öffnet den Spieler. Kann der Rechner
+    das Format nicht abspielen (ungemessen: `.mov` vom iPhone), steht dort der
+    Dateiname – die Datei lässt sich dann im Ordner mit dem Windows-Player öffnen.
+  - **✕** an der Kachel nimmt die Datei wieder weg; gelöscht wird sie erst mit
+    **Speichern**. Wird der Bericht gelöscht, werden seine Fotos und Videos mit
+    weggeräumt. **Abbrechen** hinterlässt nichts im Ordner.
+  - Mit einem Video bleibt die Maske beim Speichern kurz auf „Speichert …"
+    stehen, bis die Datei im Ordner liegt.
+  - In die **Übergabe-Mappe** wandern nur die Fotos eines Störberichts, Videos
+    bleiben am Bericht (die Mappe wird gedruckt).
 
 **Speichern schließt die Maske sofort.** Der Bericht steht auf der Stelle in der
 Liste; in die gemeinsame Störungs-Datei wird er im Hintergrund geschrieben

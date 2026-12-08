@@ -52,7 +52,9 @@ const entriesStart = [
   { id: "pn-2", date: "2026-10-07", category: "PLANNOTIZ", name: "T Balles", note: "Brückentor Flexlift Wartung", verfasser: "R. Ciraci" },
 ];
 const stoerungenStart = [
-  { id: "s-1", nr: 412, date: HEUTE, schicht: "Früh", anlage: "TS480", stoerung: "Leck Hydraulik, Pfütze unter Aggregat", nochZuTun: "Schlauch kommt Do., Einbau mit Hansa", offen: true, ausfallzeit: 45, melder: "T. Balles", gemeldetAt: HEUTE + "T06:10:00.000Z" },
+  { id: "s-1", nr: 412, date: HEUTE, schicht: "Früh", anlage: "TS480", stoerung: "Leck Hydraulik, Pfütze unter Aggregat", nochZuTun: "Schlauch kommt Do., Einbau mit Hansa", offen: true, ausfallzeit: 45, melder: "T. Balles", gemeldetAt: HEUTE + "T06:10:00.000Z",
+    // Seit Roll-out 94 kann ein Störbericht Videos tragen - in die Mappe (Druck, Bild-Vorschau) gehören nur BILDER.
+    fotos: [{ datei: "foto-leck.jpg", wer: "T. Balles", ts: HEUTE + "T06:12:00.000Z" }, { datei: "video-2026-10-09-leck.mp4", wer: "T. Balles", ts: HEUTE + "T06:13:00.000Z", groesse: 20971520 }] },
   { id: "s-2", nr: 409, date: "2026-10-07", schicht: "Spät", anlage: "B2", stoerung: "Band unrund", offen: false, behobenAt: "2026-10-07T14:00:00.000Z", ausfallzeit: 30, melder: "T. Balles" },
 ];
 
@@ -174,6 +176,9 @@ const inUebergabe = async (p) => {
     && pk("TODO:todo-1").von === "2026-10-12" && pk("TODO:todo-1").bis === "2026-10-14" && pk("TODO:todo-1").fotos.length === 1 && pk("TODO:todo-1").fotos[0].datei === "foto-todo.jpg"
     && pk("ARBEIT:arb-1").anlage === "OF320" && pk("ARBEIT:arb-1").bis === "KW 42" && pk("ARBEIT:arb-1").zusatz === "hohe Prio" && /Lieferung Hansa/.test(pk("NOTIZ:notiz-1").text),
     JSON.stringify(m2 && m2.punkte.map((x) => x.key)));
+  ok("(2) Vom Störbericht mit Foto UND Video wandert nur das Foto in die Mappe - das Video bleibt am Bericht",
+    !!pk("STOERUNG:s-1") && Array.isArray(pk("STOERUNG:s-1").fotos) && pk("STOERUNG:s-1").fotos.length === 1 && pk("STOERUNG:s-1").fotos[0].datei === "foto-leck.jpg",
+    JSON.stringify(pk("STOERUNG:s-1") && pk("STOERUNG:s-1").fotos));
   await p.waitForFunction(() => { const i = document.querySelector("[data-uebergabe-bild]"); return !!i && i.naturalWidth > 0; }, null, { timeout: 8000 }).catch(() => {});
   ok("(2) Das Foto des To-dos ist in der Mappe sichtbar (geladen), 100 × 72 px", await p.evaluate(() => { const i = document.querySelector("[data-uebergabe-bild]"); const r = i && i.getBoundingClientRect(); return !!i && i.naturalWidth > 0 && r.width >= 96 && r.height >= 68; })); // 100 × 72 außen, 1 px Rand
   // Anklicken -> Großansicht (Roberto 09.10.), Escape schließt

@@ -79,7 +79,7 @@ Messwerte und Begründung stehen im
 | **`doku/`** | Anleitung, Prüfbericht, IT-Anfrage, PDFs | Werkstatt & Führungskreis |
 | `Werkstatt_Kalender_TPM.html` | die fertige App | Werkstatt |
 | `app/` | Quellcode (React, Vite) | Entwicklung |
-| `tests/` | 110 Härtetests, fünf Browser-Reserve-Tests und weitere Suiten | Entwicklung |
+| `tests/` | 111 Härtetests, fünf Browser-Reserve-Tests und weitere Suiten | Entwicklung |
 | `programm/` | die App als installierbares Programm (Electron, Probelauf) | Werkstatt & IT |
 | `tools/` | Diagnose-Seite, Testdaten, PDF-Erzeugung | Entwicklung |
 | `archiv/` | frühere Entwürfe, Beispieldaten | Nachschlagen |
@@ -131,7 +131,7 @@ schaltet die App von selbst auf „nur ansehen" um.
 
 ```bash
 cd app && npm install && npm run build     # erzeugt Werkstatt_Kalender_TPM.html
-node tests/run-hardness-tests.js           # 110 Härtetests (vor jedem Push; Windows und Linux, Bash-Fassung .sh bleibt daneben)
+node tests/run-hardness-tests.js           # 111 Härtetests (vor jedem Push; Windows und Linux, Bash-Fassung .sh bleibt daneben)
 node tools/pruefstand-sync.js              # Prüfstand auf dem Server (C:\BTA\BTA-Tests) auf den Repo-Stand bringen; die Abgabe macht das nach jedem Push selbst
 node tests/run-browser-reserve.js          # 5 Browser-Reserve-Tests (vor einer Freigabe; Dateizugriff über den Browser)
 #   Einmalig je Rechner: cd tests && npm install && node browser-holen.js

@@ -93,10 +93,11 @@ const config = { tpmAnlagen: anlagen, riItems: [], team: [{ name: "T. Balles", r
     ok("(D4) Bei Erledigt ist die Ursache Pflicht (leer -> gesperrt, Meldung nennt „Ursache“)", (await speichern.isDisabled()) && /Ursache/.test(await p.locator("body").innerText()));
     await p.getByRole("button", { name: "● Offen", exact: true }).click(); await p.waitForTimeout(200);
     ok("(D4) Bei Offen sind Ursache und Maßnahme keine Pflicht - Speichern frei", !(await speichern.isDisabled()));
+    // Fotos sind seit dem 08.12. (Roll-out 94) wieder frei - harte-119 misst sie.
     const ers = p.locator('[data-bald="ersatzteile"]'), fot = p.locator('[data-bald="fotos"]');
-    ok("(D5) Ersatzteile und Fotos ausgegraut mit BALD; Weiterleiten gesperrt mit BALD",
+    ok("(D5) Ersatzteile ausgegraut mit BALD; Fotos NICHT mehr (eigener Bereich „Fotos und Videos“); Weiterleiten gesperrt mit BALD",
       (await ers.count()) === 1 && /BALD/.test(await ers.innerText()) && (await ers.locator("input").isDisabled())
-      && (await fot.count()) === 1 && /BALD/.test(await fot.innerText())
+      && (await fot.count()) === 0 && /Fotos und Videos/i.test(await p.locator("[data-stoer-anhang]").innerText())
       && (await p.getByRole("button", { name: /Weiterleiten/ }).isDisabled()) && /Weiterleiten\s*BALD/.test(await p.locator("body").innerText()));
     await speichern.click(); await p.waitForTimeout(800);
     const gespeichert = await p.evaluate(() => JSON.parse(localStorage.getItem("werkstatt-stoerungen-entries") || "[]"));
