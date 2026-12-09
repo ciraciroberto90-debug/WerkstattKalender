@@ -7,7 +7,7 @@ import { LOGO_GRUPPE, LOGO_SCHEURICH, LOGO_SOENDGEN } from "./logos.js";
 import { leseArbeitsmappe, findeKopfbereich, erkenneSpalten, leseOeeZeilen, leseOeeSchichten } from "./xlsx.js";
 import * as eingangsordner from "./eingangsordner.js";
 import { pruefeUmschaltDatei } from "./server-client.js";
-import { fortschreibenFuer, vorlageKurz } from "./schichtmuster.js";
+import { VORLAGE_KATEGORIE, WECHSELSCHICHTEN, CODES, CODE_WERT, CODE_TEXT, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, vorlagePruefen, schichtIndex, wocheLesen, wocheVerstossText, nachVorlagePlanen, planAnwenden } from "./schichtvorlage.js";
 import { useTickets, TicketAnsicht } from "./tickets.jsx";
 import { Morgenrunde } from "./morgenrunde.jsx";
 
@@ -3509,8 +3509,8 @@ function App() {
   const [sonstigeOffen, setSonstigeOffen] = useState(false); // Planung: Gruppe "Sonstige" (ohne Gewerk) aufgeklappt?
   const [matrixCursor, setMatrixCursor] = useState(() => new Date()); // Monat der Schichtplan-Matrix
   const [matrixPick, setMatrixPick] = useState(null); // {person, datum, links, oben} | null - Zellen-Dropdown
-  // Schichten fortschreiben (Roberto 06.11.): {bis, abgewaehlt:Set, fertig:{anzahl,personen}|null} | null
-  const [fortschreiben, setFortschreiben] = useState(null);
+  // Schichten nach Vorlage (Roll-out 95): {entwurf, von, bis, abgewaehlt:Set(Montag), fertig, gesichert, textOffen, text, textFehler} | null
+  const [vorlageDlg, setVorlageDlg] = useState(null);
   const [matrixNotizHover, setMatrixNotizHover] = useState(null); // {links, oben, notizen} | null - Excel-artiger Notiz-Kasten beim Zeigen
   // Pinnwand (Cockpit-Übersicht): neuer Zettel
   const [zettelOpen, setZettelOpen] = useState(false);
@@ -6155,6 +6155,8 @@ function App() {
         if (e.category === "RI" && riRenames.has(e.name)) return { ...e, name: riRenames.get(e.name) };
         if ((e.category === "ARBEIT" || e.category === "TODO") && e.wer && teamRenames.has(e.wer)) return { ...e, wer: teamRenames.get(e.wer) };
         if ((e.category === "SCHICHT" || e.category === "PLANNOTIZ" || e.category === "SCHICHTNOTIZ" || e.category === "ZEIT") && teamRenames.has(e.name)) return { ...e, name: teamRenames.get(e.name) };
+        // Die Schicht-Vorlage nennt die Leute je Zeile - ein umbenannter Mitarbeiter soll seine Zeile behalten.
+        if (e.category === VORLAGE_KATEGORIE && Array.isArray(e.zeilen) && e.zeilen.some((z) => teamRenames.has(z.name))) return { ...e, zeilen: e.zeilen.map((z) => (teamRenames.has(z.name) ? { ...z, name: teamRenames.get(z.name) } : z)) };
         return e;
       });
     }
@@ -15180,8 +15182,28 @@ function App() {
         tage.forEach((t) => {
           const letzte = kwSegmente[kwSegmente.length - 1];
           if (letzte && letzte.kw === t.kw) letzte.span++;
-          else kwSegmente.push({ kw: t.kw, span: 1 });
+          else kwSegmente.push({ kw: t.kw, span: 1, montag: t.key });
         });
+        // Besetzungs-Marke (Roll-out 95, Roberto 09.12.: "kein elektriker Früh oder es
+        // fehlen schichten"): Die Regel - Früh mit einem Elektriker und einem Mechaniker,
+        // eine Nacht, Spät aus demselben Gewerk wie die Nacht, Spät mit B aus dem anderen -
+        // wird je sichtbarer Woche geprüft. Markiert wird nur, was noch kommt und überhaupt
+        // schon geplant ist (mindestens eine Wechselschicht in der Woche); ein leeres Jahr
+        // 2028 soll nicht gelb leuchten. Nur für Leute, die den Plan auch ändern dürfen.
+        const besetzungsLuecken = new Map();
+        if (!readerMode && team.some((m) => m.rolle === "elek") && team.some((m) => m.rolle === "mech")) {
+          const dm = montagVon(todayKey);
+          const diesMontag = dateKey(dm.getFullYear(), dm.getMonth(), dm.getDate());
+          const idx = schichtIndex(entries);
+          kwSegmente.forEach((s) => {
+            if (s.montag < diesMontag) return;
+            const w = wocheLesen(idx, team, new Date(s.montag + "T00:00:00"), feiertage);
+            if (!w.arbeitstage.length || !w.personen.some((p) => WECHSELSCHICHTEN.includes(p.stand))) return;
+            const text = wocheVerstossText(w);
+            if (text) besetzungsLuecken.set(s.montag, text);
+          });
+        }
+        const vorlageOeffnen = (vonMontag) => setVorlageDlg({ entwurf: null, von: vonMontag || "", bis: "", abgewaehlt: new Set(), fertig: null, gesichert: false, textOffen: false, text: "", textFehler: false });
         const zellBreite = "66px";
         // Zellen-Notizen (Robertos Ansage vom 16.09., "wie bei Excel"):
         // EIGENE Datenart SCHICHTNOTIZ - bewusst GETRENNT von den
@@ -15216,15 +15238,15 @@ function App() {
                     title={`Schichtplan ${j}`}>{j}</button>
                 ))}
               </span>
-              {/* Schichten fortschreiben (Roberto 06.11.): der Takt jeder Person wird aus
-                  dem Geplanten erkannt und bis Jahresende des Folgejahres weitergeschrieben. */}
+              {/* Schichten nach Vorlage (Roll-out 95): ersetzt das Fortschreiben vom 06.11.,
+                  das den Takt je Person aus den Daten geraten hat. */}
               {!readerMode && team.length > 0 && (
-                <button data-schichtplan-fortschreiben
-                  onClick={() => setFortschreiben({ bis: `${heuteJahr + 1}-12-31`, abgewaehlt: new Set(), fertig: null })}
+                <button data-schichtplan-vorlage
+                  onClick={() => vorlageOeffnen(null)}
                   className="ml-3 px-3 py-1.5 rounded text-xs font-bold"
                   style={{ backgroundColor: "#1F7A3D", color: "white", border: "1px solid #1F7A3D" }}
-                  title="Den Schicht-Takt jeder Person erkennen und bis Jahresende weiterschreiben">
-                  ↻ Schichten fortschreiben …
+                  title="Die Vorlage (wer hat in welcher Woche des Takts welche Schicht) ansehen, ändern und in den Plan eintragen">
+                  ↻ Schichten nach Vorlage …
                 </button>
               )}
               <span className="ml-auto text-xs text-slate-400">{readerMode
@@ -15252,9 +15274,19 @@ function App() {
                     </tr>
                     <tr>
                       <th style={{ border: "1.5px solid #6B7280", background: "#F7F8F9", fontSize: "0.6rem", fontWeight: 800, textTransform: "uppercase", color: "#8A9099", padding: "3px 8px", textAlign: "left", position: "sticky", left: 0, zIndex: 2 }}>KW</th>
-                      {kwSegmente.map((s, i) => (
-                        <th key={i} colSpan={s.span} style={{ border: "1.5px solid #6B7280", background: "#F7F8F9", fontSize: "0.6rem", fontWeight: 800, color: "#8A9099", padding: "3px 2px" }}>KW {s.kw}</th>
-                      ))}
+                      {kwSegmente.map((s, i) => {
+                        // Das Warnzeichen ist bewusst ein Bild ohne Text: die Beschriftung der
+                        // Zelle bleibt genau "KW 3" (darauf verlassen sich Suche und Tests).
+                        const luecke = besetzungsLuecken.get(s.montag);
+                        return (
+                          <th key={i} colSpan={s.span} data-besetzung-luecke={luecke || undefined}
+                            title={luecke ? `Besetzung KW ${s.kw}: ${luecke} – Klick öffnet „Schichten nach Vorlage“ ab dieser Woche` : undefined}
+                            onClick={luecke ? () => vorlageOeffnen(s.montag) : undefined}
+                            style={{ border: "1.5px solid #6B7280", background: luecke ? "#FDF0D5" : "#F7F8F9", fontSize: "0.6rem", fontWeight: 800, color: luecke ? "#9A5B00" : "#8A9099", padding: "3px 2px", cursor: luecke ? "pointer" : undefined }}>KW {s.kw}{luecke && (
+                              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ display: "inline-block", marginLeft: "4px", verticalAlign: "-1px" }}><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
+                            )}</th>
+                        );
+                      })}
                     </tr>
                     <tr>
                       <th style={{ border: "1.5px solid #6B7280", boxShadow: "inset 0 0 0 2px #22262B", background: "#E9ECEF", fontSize: "0.6rem", fontWeight: 800, textTransform: "uppercase", color: "#5B6572", padding: "3px 8px", textAlign: "left", position: "sticky", left: 0, zIndex: 2 }}>Mitarbeiter</th>
@@ -15448,119 +15480,259 @@ function App() {
         </div>
       )}
 
-      {/* Schichten fortschreiben (Roberto 06.11.: "Die Schichten Früh / Spät / Spät mit
-          Bereitschaft / Nacht / Bereitschaft am Wochenende müssen für alle Mitarbeiter
-          kontinuierlich weiter gehen im selben Schema für 27"). Die Rechenlogik steht
-          in schichtmuster.js; hier nur Vorschau je Person, Abwahl und das Eintragen.
-          Nichts wird überschrieben, Feiertage bleiben frei. */}
-      {fortschreiben && !nurLesen("SCHICHTPLAN") && (() => {
-        const bis = /^\d{4}-\d{2}-\d{2}$/.test(fortschreiben.bis) ? fortschreiben.bis : `${new Date().getFullYear() + 1}-12-31`;
-        const jahrBis = Number(bis.slice(0, 4));
-        const feiertage = new Map([...getHolidays(jahrBis - 1), ...getHolidays(jahrBis)]);
-        const kuerzel = Object.fromEntries(Object.entries(SCHICHTEN).map(([n, s]) => [n, s.kurz]));
-        const rang = { mech: 0, elek: 1, azubi: 2, "": 3 };
-        const personen = [...team].sort((a, b) => rang[a.rolle || ""] - rang[b.rolle || ""]).map((m) => m.name);
-        const zeilen = personen.map((person) => fortschreibenFuer(entries, person, bis, todayKey, feiertage));
-        const gewaehlt = zeilen.filter((z) => z.periode && !fortschreiben.abgewaehlt.has(z.person));
-        const alleNeu = gewaehlt.flatMap((z) => z.neu);
-        const eintragen = async () => {
-          if (!alleNeu.length) return;
-          await persist([...entries, ...alleNeu]);
-          setFortschreiben({ ...fortschreiben, fertig: { anzahl: alleNeu.length, personen: gewaehlt.filter((z) => z.neu.length).map((z) => z.person) } });
+      {/* Schichten nach Vorlage (Roll-out 95, Roberto 09.12.). Das Fortschreiben vom
+          06.11. hat den Takt je Person aus den Daten geraten - das Ergebnis stimmte
+          nicht ("kein elektriker Früh oder es fehlen schichten"). Jetzt folgt der Plan
+          einer Vorlage, die der Werkstattleiter selbst festlegt: Raster Mitarbeiter ×
+          Wochen des Takts plus Start-Woche. Sie liegt als Eintrag in den gemeinsamen
+          Daten. Die Rechenlogik steht in schichtvorlage.js; hier das Bearbeiten der
+          Vorlage, die Vorschau je Woche, die Abwahl und EIN Speichern für alles.
+          Von Hand Geplantes bleibt immer, Feiertage bleiben frei. */}
+      {vorlageDlg && !nurLesen("SCHICHTPLAN") && (() => {
+        const dlg = vorlageDlg;
+        const setDlg = (teil) => setVorlageDlg({ ...dlg, ...teil });
+        const gueltig = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+        const jahrJetzt = Number(todayKey.slice(0, 4));
+        const keyVon = (d) => dateKey(d.getFullYear(), d.getMonth(), d.getDate());
+        const gespeichert = vorlageAusEintraegen(entries);
+        // Ohne gespeicherte Vorlage: Ausgangs-Vorschlag ab KW 1 des nächsten Jahres
+        // (der 4. Januar liegt immer in KW 1).
+        const v = dlg.entwurf || gespeichert || vorlageVorschlag(team, `${jahrJetzt + 1}-01-04`);
+        const ungespeichert = !gespeichert || (!!dlg.entwurf && JSON.stringify(dlg.entwurf) !== JSON.stringify(gespeichert));
+        const setV = (neu) => setDlg({ entwurf: neu, fertig: null, gesichert: false });
+        const pruefung = vorlagePruefen(v, team);
+        const vorlageFehler = pruefung.filter((p) => p.verstoesse.length).length;
+        const imTeam = new Set(team.map((m) => m.name));
+        const vergeben = new Set(v.zeilen.map((z) => z.name).filter(Boolean));
+        const zeileAendern = (i, teil) => setV({ ...v, zeilen: v.zeilen.map((z, k) => (k === i ? { ...z, ...teil } : z)) });
+        const wochenAendern = (d) => {
+          const n = Math.max(2, Math.min(26, v.wochen + d));
+          if (n !== v.wochen) setV({ ...v, wochen: n, zeilen: v.zeilen.map((z) => ({ ...z, werte: Array.from({ length: n }, (_, w) => z.werte[w] || "T") })) });
         };
+        const zeileDazu = (g) => {
+          const zeilen = [...v.zeilen];
+          const letzte = zeilen.map((z) => z.gewerk).lastIndexOf(g);
+          zeilen.splice(letzte < 0 ? (g === "mech" ? 0 : zeilen.length) : letzte + 1, 0, { name: "", gewerk: g, werte: Array.from({ length: v.wochen }, () => "T") });
+          setV({ ...v, zeilen });
+        };
+        const ohneVorlage = (liste) => liste.filter((e) => e.category !== VORLAGE_KATEGORIE);
+        // Zeitraum: ab der ersten fortgeschriebenen Woche, die noch kommt (sonst ab
+        // nächster Woche), aber nie vor der Start-Woche der Vorlage.
+        let ersterFort = "";
+        entries.forEach((e) => { if (e.category === "SCHICHT" && e.scope === "tag" && e.fortgeschrieben && e.date >= todayKey && (!ersterFort || e.date < ersterFort)) ersterFort = e.date; });
+        const vonVorgabe = [ersterFort || keyVon(addDays(montagVon(todayKey), 7)), v.start].filter(gueltig).sort().pop();
+        const von = gueltig(dlg.von) ? dlg.von : vonVorgabe;
+        const bis = gueltig(dlg.bis) && dlg.bis >= von ? dlg.bis : `${Math.max(Number(von.slice(0, 4)), jahrJetzt + 1)}-12-31`;
+        const feiertage = new Map();
+        for (let j = Number(von.slice(0, 4)); j <= Number(bis.slice(0, 4)); j++) getHolidays(j).forEach((n, k) => feiertage.set(k, n));
+        const plan = gueltig(v.start) ? nachVorlagePlanen(entries, team, v, { von, bis, heute: todayKey, feiertage }) : null;
+        const planZeilen = plan ? plan.wochen.filter((w) => w.aenderungen.length || w.offen.length || w.handBleibt.length || w.vertretung.length || w.nachher.length) : [];
+        const gewaehlt = plan ? plan.wochen.filter((w) => w.aenderungen.length && !dlg.abgewaehlt.has(w.montag)) : [];
+        const anzahl = gewaehlt.reduce((s, w) => s + w.aenderungen.length, 0);
+        const vorlageSichern = async () => {
+          if (!gueltig(v.start)) return;
+          const geklappt = await persist([...ohneVorlage(entries), vorlageEintrag(v)]);
+          if (geklappt === false) return; // die Meldung dazu zeigt das Speichern selbst
+          setDlg({ entwurf: null, gesichert: true, fertig: null });
+        };
+        const eintragen = async () => {
+          if (!gewaehlt.length) return;
+          // Eine geänderte Vorlage geht im selben Speichern mit - sonst stünden
+          // Einträge im Plan, deren Vorlage niemand mehr nachsehen kann.
+          const basis = ungespeichert ? [...ohneVorlage(entries), vorlageEintrag(v)] : entries;
+          const geklappt = await persist(planAnwenden(basis, gewaehlt));
+          if (geklappt === false) return;
+          setDlg({ entwurf: null, abgewaehlt: new Set(), gesichert: false, fertig: { wochen: gewaehlt.length, aenderungen: anzahl } });
+        };
+        const farbe = (wert) => { const s = SCHICHTEN[wert]; return s ? { color: s.text || "white", backgroundColor: s.color, border: "1px solid transparent" } : { color: "#5B6572", backgroundColor: "#EEF1F4", border: "1px solid #D6D9DC" }; };
+        const chip = (wert, text) => <span className="inline-flex items-center rounded font-black" style={{ height: "18px", padding: "0 5px", fontSize: "0.6rem", whiteSpace: "nowrap", ...farbe(wert) }}>{text}</span>;
+        const standText = (s) => (s === "abwesend" ? "abwesend" : s || "Tagschicht");
+        const gewerkText = { mech: "Mechaniker", elek: "Elektriker" };
+        const th = { borderBottom: "1.5px solid #C4CBD2" };
+        const knopf = { borderColor: "#D6D9DC", color: "#22262B", backgroundColor: "white" };
         return (
-          <div className="no-print" data-fortschreiben-dialog style={{ position: "fixed", inset: 0, backgroundColor: "rgba(20,22,25,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 75, padding: "16px" }}
-            onClick={() => setFortschreiben(null)}>
-            <div role="dialog" aria-label="Schichten fortschreiben" onClick={(ev) => ev.stopPropagation()}
-              style={{ backgroundColor: "white", borderRadius: "12px", padding: "18px 22px", width: "960px", maxWidth: "100%", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 12px 40px rgba(0,0,0,0.35)" }}>
+          <div className="no-print" data-vorlage-dialog style={{ position: "fixed", inset: 0, backgroundColor: "rgba(20,22,25,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 75, padding: "16px" }}
+            onClick={() => setVorlageDlg(null)}>
+            <div role="dialog" aria-label="Schichten nach Vorlage" onClick={(ev) => ev.stopPropagation()}
+              style={{ backgroundColor: "white", borderRadius: "12px", padding: "18px 22px", width: "1180px", maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", boxShadow: "0 12px 40px rgba(0,0,0,0.35)" }}>
               <div className="flex items-start justify-between gap-3 mb-2">
                 <div>
-                  <div className="font-black" style={{ fontSize: "1.05rem", color: "#1E2761" }}>↻ Schichten fortschreiben</div>
-                  <div className="text-xs mt-1" style={{ color: "#5B6572", maxWidth: "720px" }}>
-                    Aus dem, was schon geplant ist, erkennt das Cockpit je Person den Takt (zum Beispiel Früh → Spät mit B → Nacht → … → Früh mit Bereitschaft Sa/So → Spät)
-                    und schreibt ihn in demselben Schema weiter. Urlaub, Krank, Schule und Mainsite gelten dabei nicht als Takt.
-                    <strong> Vorhandene Einträge bleiben unangetastet, Feiertage bleiben frei.</strong>
+                  <div className="font-black" style={{ fontSize: "1.05rem", color: "#1E2761" }}>↻ Schichten nach Vorlage</div>
+                  <div className="text-xs mt-1" style={{ color: "#5B6572", maxWidth: "860px" }}>
+                    Die Vorlage legt fest, wer in welcher Woche des Takts welche Schicht hat; nach der letzten Woche beginnt der Takt wieder vorn.
+                    Regel je Woche: <strong>Früh mit einem Elektriker und einem Mechaniker, eine Nacht, Spät aus demselben Gewerk wie die Nacht, Spät mit B aus dem anderen</strong> – alle anderen Tagschicht.
+                    <strong> Von Hand Geplantes bleibt immer</strong>, Feiertage bleiben frei.
                   </div>
                 </div>
-                <button onClick={() => setFortschreiben(null)} aria-label="Schließen" className="rounded p-1" style={{ color: "#8A9099" }}><X size={18} /></button>
+                <button onClick={() => setVorlageDlg(null)} aria-label="Schließen" className="rounded p-1" style={{ color: "#8A9099" }}><X size={18} /></button>
               </div>
-              {fortschreiben.fertig ? (
-                <div data-fortschreiben-fertig className="rounded-lg p-3 mt-3 text-sm" style={{ backgroundColor: "#EEF6F0", border: "1px solid #BFD9C7", color: "#1F5E33" }}>
-                  <div className="font-black">✓ {fortschreiben.fertig.anzahl} Schicht-Einträge eingetragen</div>
-                  <div className="text-xs mt-1">{fortschreiben.fertig.personen.join(", ")} – bis {formatDateDE(bis)}. Einzelne Tage lassen sich wie immer per Klick in der Zelle ändern.</div>
-                  <div className="mt-3"><button onClick={() => setFortschreiben(null)} className="px-4 py-1.5 rounded text-xs font-bold text-white" style={{ backgroundColor: "#1E2761" }}>Schließen</button></div>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2 mt-3 mb-2 text-xs font-bold" style={{ color: "#22262B" }}>
-                    <label htmlFor="fortschreiben-bis">Fortschreiben bis</label>
-                    <input id="fortschreiben-bis" type="date" value={fortschreiben.bis} min={todayKey}
-                      onChange={(ev) => setFortschreiben({ ...fortschreiben, bis: ev.target.value })}
-                      className="rounded border px-2 py-1" style={{ borderColor: "#D6D9DC", fontWeight: 600 }} />
-                    <span className="font-normal" style={{ color: "#8A9099" }}>· ab der Woche nach dem letzten Eintrag der Person, frühestens ab dieser Woche</span>
-                  </div>
-                  <table className="w-full" style={{ borderCollapse: "collapse", fontSize: "0.74rem" }}>
-                    <thead>
-                      <tr style={{ color: "#8A9099", fontSize: "0.62rem", textTransform: "uppercase", letterSpacing: ".03em" }}>
-                        <th className="text-left py-1 pr-2" style={{ borderBottom: "1.5px solid #C4CBD2" }}></th>
-                        <th className="text-left py-1 pr-2" style={{ borderBottom: "1.5px solid #C4CBD2" }}>Mitarbeiter</th>
-                        <th className="text-left py-1 pr-2" style={{ borderBottom: "1.5px solid #C4CBD2" }}>Takt</th>
-                        <th className="text-left py-1 pr-2" style={{ borderBottom: "1.5px solid #C4CBD2" }}>Schema ab der letzten geplanten Woche (eine Zelle = eine Woche)</th>
-                        <th className="text-left py-1 pr-2" style={{ borderBottom: "1.5px solid #C4CBD2", whiteSpace: "nowrap" }}>Ab</th>
-                        <th className="text-right py-1" style={{ borderBottom: "1.5px solid #C4CBD2", whiteSpace: "nowrap" }}>Neue Einträge</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {zeilen.map((z) => {
-                        const aktiv = !!z.periode && !fortschreiben.abgewaehlt.has(z.person);
-                        return (
-                          <tr key={z.person} data-fortschreiben-person={z.person} data-fortschreiben-takt={z.periode || ""} data-fortschreiben-neu={aktiv ? z.neu.length : 0}
-                            style={{ borderBottom: "1px solid #E5E9ED", opacity: z.periode ? 1 : 0.6 }}>
-                            <td className="py-1.5 pr-2">
-                              <input type="checkbox" checked={aktiv} disabled={!z.periode} aria-label={`${z.person} fortschreiben`}
-                                onChange={(ev) => {
-                                  const ab = new Set(fortschreiben.abgewaehlt);
-                                  if (ev.target.checked) ab.delete(z.person); else ab.add(z.person);
-                                  setFortschreiben({ ...fortschreiben, abgewaehlt: ab });
-                                }} />
+
+              {/* ---- 1. Die Vorlage ---- */}
+              <div className="flex items-center gap-2 mt-3 mb-2 text-xs font-bold flex-wrap" style={{ color: "#22262B" }}>
+                <span className="font-black" style={{ color: "#1E2761" }}>1 · Vorlage</span>
+                <label htmlFor="vorlage-start" className="ml-2">Woche 1 beginnt am Montag</label>
+                <input id="vorlage-start" type="date" value={v.start}
+                  onChange={(ev) => { if (gueltig(ev.target.value)) setV({ ...v, start: keyVon(montagVon(ev.target.value)) }); }}
+                  className="rounded border px-2 py-1" style={{ borderColor: "#D6D9DC", fontWeight: 600 }} />
+                <span className="ml-2">Takt</span>
+                <button data-vorlage-wochen-minus onClick={() => wochenAendern(-1)} aria-label="Takt eine Woche kürzer" className="px-2 py-0.5 rounded border" style={knopf}>−</button>
+                <span data-vorlage-wochen>{v.wochen} Wochen</span>
+                <button data-vorlage-wochen-plus onClick={() => wochenAendern(1)} aria-label="Takt eine Woche länger" className="px-2 py-0.5 rounded border" style={knopf}>+</button>
+                <span data-vorlage-stand className="ml-2 px-2 py-0.5 rounded-full font-bold" style={ungespeichert ? { backgroundColor: "#FDF0D5", color: "#9A5B00" } : { backgroundColor: "#EEF6F0", color: "#1F5E33" }}>
+                  {!gespeichert && !dlg.entwurf ? "Ausgangs-Vorschlag – noch nicht gespeichert" : ungespeichert ? "geändert – noch nicht gespeichert" : dlg.gesichert ? "✓ Vorlage gespeichert" : "gespeicherte Vorlage"}
+                </span>
+              </div>
+              <div style={{ overflowX: "auto" }}>
+                <table data-vorlage-raster style={{ borderCollapse: "separate", borderSpacing: "3px", fontSize: "0.72rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8A9099", fontSize: "0.62rem" }}>
+                      <th className="text-left font-bold">Mitarbeiter</th>
+                      {pruefung.map((p, w) => (
+                        <th key={w} className="font-bold" style={{ whiteSpace: "nowrap", padding: "0 2px" }}>Woche {w + 1}<br /><span style={{ fontWeight: 600 }}>Nacht: {p.nachtGewerk ? gewerkText[p.nachtGewerk] : "–"}</span></th>
+                      ))}
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {v.zeilen.map((z, i) => {
+                      const auswahl = team.filter((m) => m.rolle === z.gewerk && (m.name === z.name || !vergeben.has(m.name))).map((m) => m.name);
+                      const fremd = z.name && !imTeam.has(z.name);
+                      return (
+                        <tr key={i} data-vorlage-zeile={z.name || `leer-${z.gewerk}`}>
+                          <td style={{ whiteSpace: "nowrap", paddingRight: "8px" }}>
+                            <select aria-label={`Mitarbeiter in Zeile ${i + 1} (${gewerkText[z.gewerk]})`} value={z.name}
+                              onChange={(ev) => zeileAendern(i, { name: ev.target.value })}
+                              className="rounded border px-1.5 py-1 font-bold" style={{ borderColor: fremd ? "#B23A34" : "#D6D9DC", width: "170px", color: z.name ? "#22262B" : "#8A9099" }}>
+                              <option value="">– {gewerkText[z.gewerk]}, nicht besetzt –</option>
+                              {fremd && <option value={z.name}>{z.name} (nicht mehr im Team)</option>}
+                              {auswahl.map((n) => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                          </td>
+                          {z.werte.map((c, w) => (
+                            <td key={w}>
+                              <select data-vorlage-zelle={`${i}-${w}`} aria-label={`${z.name || gewerkText[z.gewerk]}, Woche ${w + 1}`} value={c}
+                                onChange={(ev) => zeileAendern(i, { werte: z.werte.map((x, k) => (k === w ? ev.target.value : x)) })}
+                                className="rounded font-black" style={{ width: "86px", height: "26px", padding: "0 2px", fontSize: "0.68rem", textAlign: "center", textAlignLast: "center", cursor: "pointer", appearance: "none", WebkitAppearance: "none", backgroundImage: "none", fontWeight: c === "T" ? 500 : 800, ...farbe(CODE_WERT[c]) }}>
+                                {CODES.map((code) => <option key={code} value={code} style={{ backgroundColor: "white", color: "#22262B" }}>{CODE_TEXT[code]}</option>)}
+                              </select>
                             </td>
-                            <td className="py-1.5 pr-2 font-bold" style={{ whiteSpace: "nowrap" }}>{z.person}</td>
-                            {z.periode ? (
-                              <>
-                                <td className="py-1.5 pr-2" style={{ whiteSpace: "nowrap" }}>{z.periode} Wochen<br /><span style={{ color: "#8A9099", fontSize: "0.64rem" }}>{Math.round(z.quote * 100)} % Treffer</span></td>
-                                <td className="py-1.5 pr-2">
-                                  <span className="inline-flex flex-wrap gap-0.5">
-                                    {vorlageKurz(z.vorlage, kuerzel).map((k, i) => {
-                                      const basis = k.split("+")[0];
-                                      const name = Object.keys(SCHICHTEN).find((n) => SCHICHTEN[n].kurz === basis);
-                                      const s = name ? SCHICHTEN[name] : null;
-                                      return (
-                                        <span key={i} title={`Woche ${i + 1} des Takts`} className="inline-flex items-center justify-center rounded font-black"
-                                          style={{ minWidth: "26px", height: "20px", padding: "0 4px", fontSize: "0.62rem", color: s ? (s.text || "white") : "#8A9099", backgroundColor: s ? s.color : "#EEF1F4", border: s ? "none" : "1px solid #D6D9DC" }}>{k}</span>
-                                      );
-                                    })}
-                                  </span>
-                                </td>
-                                <td className="py-1.5 pr-2" style={{ whiteSpace: "nowrap" }}>{formatDateDE(z.start)}</td>
-                                <td className="py-1.5 text-right font-bold" style={{ whiteSpace: "nowrap" }}>{aktiv ? z.neu.length : "–"}</td>
-                              </>
-                            ) : (
-                              <td colSpan={4} className="py-1.5 pr-2" style={{ color: "#8A9099" }}>wird übersprungen: {z.grund}</td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  <div className="flex items-center justify-end gap-2 mt-4">
-                    <button onClick={() => setFortschreiben(null)} className="px-4 py-1.5 rounded text-xs font-bold border" style={{ borderColor: "#D6D9DC", color: "#5B6572", backgroundColor: "white" }}>Abbrechen</button>
-                    <button data-fortschreiben-eintragen onClick={eintragen} disabled={!alleNeu.length}
-                      className="px-4 py-1.5 rounded text-xs font-bold text-white" style={{ backgroundColor: alleNeu.length ? "#1F7A3D" : "#A8B0B8" }}>
-                      {alleNeu.length} Einträge jetzt eintragen
-                    </button>
+                          ))}
+                          <td><button onClick={() => setV({ ...v, zeilen: v.zeilen.filter((_, k) => k !== i) })} disabled={v.zeilen.length <= 1} aria-label={`Zeile ${i + 1} entfernen`} title="Zeile entfernen" className="rounded px-1" style={{ color: "#8A9099" }}>✕</button></td>
+                        </tr>
+                      );
+                    })}
+                    <tr data-vorlage-pruefung>
+                      <td className="font-bold" style={{ color: "#5B6572" }}>Prüfung</td>
+                      {pruefung.map((p, w) => (
+                        <td key={w} data-vorlage-woche-ok={p.verstoesse.length ? "0" : "1"} style={{ verticalAlign: "top" }}>
+                          <span className="inline-block rounded font-bold" style={{ width: "86px", padding: "2px 3px", fontSize: "0.62rem", lineHeight: 1.25, textAlign: "center", ...(p.verstoesse.length ? { backgroundColor: "#FBE9E7", color: "#B23A34" } : { backgroundColor: "#EEF6F0", color: "#1F5E33" }) }}>
+                            {p.verstoesse.length ? p.verstoesse.join(", ") : "passt"}
+                          </span>
+                        </td>
+                      ))}
+                      <td></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex items-center gap-2 mt-2 text-xs flex-wrap">
+                <button data-vorlage-zeile-dazu="mech" onClick={() => zeileDazu("mech")} className="px-2.5 py-1 rounded border font-bold" style={knopf}>+ Mechaniker-Zeile</button>
+                <button data-vorlage-zeile-dazu="elek" onClick={() => zeileDazu("elek")} className="px-2.5 py-1 rounded border font-bold" style={knopf}>+ Elektriker-Zeile</button>
+                <button data-vorlage-text-knopf onClick={() => setDlg({ textOffen: !dlg.textOffen, text: dlg.textOffen ? dlg.text : vorlageAlsText(v), textFehler: false })} className="px-2.5 py-1 rounded border font-bold" style={knopf}>{dlg.textOffen ? "Text schließen" : "Als Text ansehen / einfügen …"}</button>
+                <span style={{ color: "#8A9099" }}>Zeile ohne Mitarbeiter: ihre Schichten trägt niemand ein, die Vorschau meldet sie als offen.</span>
+                <button data-vorlage-sichern onClick={vorlageSichern} disabled={!ungespeichert || !gueltig(v.start)} className="ml-auto px-3 py-1 rounded font-bold text-white" style={{ backgroundColor: ungespeichert && gueltig(v.start) ? "#1E2761" : "#A8B0B8" }}>Vorlage speichern</button>
+              </div>
+              {dlg.textOffen && (
+                <div className="mt-2">
+                  <textarea data-vorlage-text aria-label="Vorlage als Text" value={dlg.text} onChange={(ev) => setDlg({ text: ev.target.value, textFehler: false })}
+                    rows={Math.min(16, v.zeilen.length + 4)} className="w-full rounded border p-2 font-mono" style={{ borderColor: dlg.textFehler ? "#B23A34" : "#D6D9DC", fontSize: "0.72rem" }} />
+                  <div className="flex items-center gap-2 mt-1 text-xs">
+                    <button data-vorlage-text-nehmen onClick={() => { const neu = vorlageAusText(dlg.text, team, v.start); if (neu) setDlg({ entwurf: neu, textOffen: false, textFehler: false, fertig: null, gesichert: false }); else setDlg({ textFehler: true }); }}
+                      className="px-2.5 py-1 rounded font-bold text-white" style={{ backgroundColor: "#1E2761" }}>Text übernehmen</button>
+                    <span style={{ color: dlg.textFehler ? "#B23A34" : "#8A9099" }}>{dlg.textFehler ? "Keine Zeile erkannt. Erwartet wird je Zeile: Name (Mechaniker): F B N T T FW S T T T" : "Eine Zeile je Mitarbeiter: Name (Mechaniker oder Elektriker): Kürzel je Woche. T Tag, F Früh, FW Früh + Bereitschaft Sa/So, S Spät, B Spät mit B, N Nacht."}</span>
                   </div>
-                </>
+                </div>
               )}
+
+              {/* ---- 2. Eintragen ---- */}
+              <div className="flex items-center gap-2 mt-5 mb-2 text-xs font-bold flex-wrap" style={{ color: "#22262B", borderTop: "1.5px solid #E5E9ED", paddingTop: "12px" }}>
+                <span className="font-black" style={{ color: "#1E2761" }}>2 · In den Plan eintragen</span>
+                <label htmlFor="vorlage-von" className="ml-2">von</label>
+                <input id="vorlage-von" type="date" value={von} onChange={(ev) => setDlg({ von: ev.target.value, fertig: null })} className="rounded border px-2 py-1" style={{ borderColor: "#D6D9DC", fontWeight: 600 }} />
+                <label htmlFor="vorlage-bis">bis</label>
+                <input id="vorlage-bis" type="date" value={bis} onChange={(ev) => setDlg({ bis: ev.target.value, fertig: null })} className="rounded border px-2 py-1" style={{ borderColor: "#D6D9DC", fontWeight: 600 }} />
+                {plan && (
+                  <span data-vorlage-summe className="font-normal" style={{ color: "#5B6572" }}>
+                    · {plan.summen.wochen} Wochen: <strong>{plan.summen.aenderungen} Änderungen in {plan.summen.mitAenderung} Wochen</strong>
+                    {plan.summen.offeneSchichten > 0 && <>, <strong style={{ color: "#9A5B00" }}>{plan.summen.offeneSchichten} Schichten offen</strong> (Zeile ohne Mitarbeiter)</>}
+                    {" "}· Wochen mit Lücke: jetzt {plan.summen.verletztVorher}, danach <strong style={{ color: plan.summen.verletztNachher ? "#9A5B00" : "#1F7A3D" }}>{plan.summen.verletztNachher}</strong>
+                  </span>
+                )}
+              </div>
+              {vorlageFehler > 0 && <div data-vorlage-warnung className="rounded p-2 mb-2 text-xs" style={{ backgroundColor: "#FDF0D5", color: "#9A5B00" }}>Die Vorlage selbst verstößt in {vorlageFehler} von {v.wochen} Wochen gegen die Regel (rote Felder in der Prüfzeile). Eintragen geht trotzdem – die Lücken stehen dann auch im Plan.</div>}
+              {!plan && <div className="rounded p-2 text-xs" style={{ backgroundColor: "#FDF0D5", color: "#9A5B00" }}>Bitte oben den Montag eintragen, an dem Woche 1 der Vorlage beginnt.</div>}
+              {dlg.fertig && (
+                <div data-vorlage-fertig className="rounded-lg p-3 mb-2 text-sm" style={{ backgroundColor: "#EEF6F0", border: "1px solid #BFD9C7", color: "#1F5E33" }}>
+                  <div className="font-black">✓ {dlg.fertig.aenderungen} Änderungen in {dlg.fertig.wochen} Wochen eingetragen</div>
+                  <div className="text-xs mt-1">Einzelne Tage lassen sich wie immer per Klick in der Zelle ändern – was von Hand geändert ist, fasst die Vorlage nicht mehr an.</div>
+                </div>
+              )}
+              {plan && planZeilen.length > 0 && (
+                <table className="w-full" style={{ borderCollapse: "collapse", fontSize: "0.72rem" }}>
+                  <thead>
+                    <tr style={{ color: "#8A9099", fontSize: "0.62rem", textTransform: "uppercase", letterSpacing: ".03em" }}>
+                      <th className="text-left py-1 pr-2" style={th}></th>
+                      <th className="text-left py-1 pr-2" style={th}>Woche</th>
+                      <th className="text-left py-1 pr-2" style={th}>Änderung</th>
+                      <th className="text-left py-1 pr-2" style={th}>Bleibt von Hand</th>
+                      <th className="text-left py-1" style={th}>Danach</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {planZeilen.map((w) => {
+                      const aktiv = w.aenderungen.length > 0 && !dlg.abgewaehlt.has(w.montag);
+                      return (
+                        <tr key={w.montag} data-vorlage-plan-woche={w.montag} data-vorlage-aktiv={aktiv ? "1" : "0"} data-vorlage-offen={w.nachher.length ? "1" : "0"} style={{ borderBottom: "1px solid #E5E9ED", verticalAlign: "top" }}>
+                          <td className="py-1.5 pr-2">
+                            <input type="checkbox" checked={aktiv} disabled={!w.aenderungen.length} aria-label={`KW ${w.kw} ${w.jahr} eintragen`}
+                              onChange={(ev) => { const ab = new Set(dlg.abgewaehlt); if (ev.target.checked) ab.delete(w.montag); else ab.add(w.montag); setDlg({ abgewaehlt: ab }); }} />
+                          </td>
+                          <td className="py-1.5 pr-2 font-bold" style={{ whiteSpace: "nowrap" }}>KW {w.kw}<br /><span style={{ color: "#8A9099", fontSize: "0.64rem", fontWeight: 600 }}>ab {formatDateDE(w.montag)} · Takt-Woche {w.taktWoche}</span></td>
+                          <td className="py-1.5 pr-2">
+                            {w.aenderungen.length === 0 ? <span style={{ color: "#8A9099" }}>keine</span> : (
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5" style={{ opacity: aktiv ? 1 : 0.45 }}>
+                                {w.aenderungen.map((a) => (
+                                  <span key={a.person} data-vorlage-aenderung={`${a.person}|${standText(a.von)}|${a.code}`} className="inline-flex items-center gap-1" style={{ whiteSpace: "nowrap" }}>
+                                    <strong>{a.person}</strong>
+                                    {a.nurTage ? <>{chip(a.nach, CODE_TEXT[a.code])}<span style={{ color: "#8A9099" }}>einzelne Tage angeglichen</span></> : <>{chip(a.von === "abwesend" ? "" : a.von, standText(a.von))}<span style={{ color: "#8A9099" }}>→</span>{chip(a.nach, CODE_TEXT[a.code])}</>}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-1.5 pr-2" style={{ color: "#5B6572", maxWidth: "230px" }}>
+                            {w.handBleibt.map((h) => <div key={h.person} data-vorlage-hand={h.person}><strong>{h.person}</strong> {standText(h.ist)} statt {standText(h.soll)}</div>)}
+                            {w.vertretung.map((x) => <div key={x.person} data-vorlage-vertretung={x.person}><strong>{x.person}</strong> {x.wert} als Vertretung für {x.fuer}</div>)}
+                            {!w.handBleibt.length && !w.vertretung.length && <span style={{ color: "#B6BDC4" }}>–</span>}
+                          </td>
+                          <td className="py-1.5" style={{ maxWidth: "260px" }}>
+                            {w.offen.length > 0 && <div style={{ color: "#9A5B00" }}>offen: {w.offen.map((o) => `${o.wert} (${gewerkText[o.gewerk]})`).join(", ")}</div>}
+                            <div style={{ color: w.nachher.length ? "#B23A34" : "#1F7A3D", fontWeight: 700 }}>{w.nachher.length ? w.nachher.join(" · ") : "passt"}</div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+              {plan && planZeilen.length === 0 && <div data-vorlage-nichts className="rounded p-2 text-xs" style={{ backgroundColor: "#EEF6F0", color: "#1F5E33" }}>Im gewählten Zeitraum steht der Plan schon genau nach der Vorlage, und jede Woche ist nach der Regel besetzt.</div>}
+              <div className="flex items-center justify-end gap-2 mt-4">
+                <button onClick={() => setVorlageDlg(null)} className="px-4 py-1.5 rounded text-xs font-bold border" style={{ borderColor: "#D6D9DC", color: "#5B6572", backgroundColor: "white" }}>{dlg.fertig ? "Schließen" : "Abbrechen"}</button>
+                <button data-vorlage-eintragen onClick={eintragen} disabled={!gewaehlt.length}
+                  className="px-4 py-1.5 rounded text-xs font-bold text-white" style={{ backgroundColor: gewaehlt.length ? "#1F7A3D" : "#A8B0B8" }}>
+                  {anzahl} Änderungen in {gewaehlt.length} Wochen eintragen
+                </button>
+              </div>
             </div>
           </div>
         );

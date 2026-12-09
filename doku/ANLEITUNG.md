@@ -36,13 +36,37 @@ Es bündelt die tägliche Werkstattorganisation an einem Ort:
 - **Schichtplan** – Früh/Spät/Nacht je Person; die Matrix läuft seit 05.11.
   fortlaufend über Monats- und Jahresgrenzen (neun Wochen ab dem Montag vor dem
   1. des gewählten Monats, Monatszeile oben), die Jahres-Kacheln 2026/2027/2028
-  neben „Heute“ springen in den Januar des Jahres. **„↻ Schichten
-  fortschreiben …“** (seit 06.11., nur mit Schreibrecht): erkennt je Person den
-  Takt aus dem schon Geplanten (z. B. 12 Wochen: Früh → Spät mit B → Nacht →
-  … → Früh mit Bereitschaft Sa/So → Spät) und schreibt ihn bis zum gewählten
-  Datum weiter – Vorschau je Person mit Takt, Trefferquote, Schema und Zahl
-  der neuen Einträge, Häkchen zum Abwählen; vorhandene Einträge bleiben,
-  Feiertage bleiben frei, Urlaub/Krank/Schule/Mainsite gelten nicht als Takt
+  neben „Heute“ springen in den Januar des Jahres. **„↻ Schichten nach
+  Vorlage …“** (seit 09.12., nur mit Schreibrecht; ersetzt das Fortschreiben vom
+  06.11., das den Takt je Person aus den Daten geraten hat): Der Plan folgt einer
+  **Vorlage**, die der Werkstattleiter selbst festlegt – ein Raster Mitarbeiter ×
+  Wochen des Takts mit dem Montag, an dem Woche 1 beginnt; nach der letzten Woche
+  beginnt der Takt wieder vorn. Regel je Woche: **Früh mit einem Elektriker und
+  einem Mechaniker, eine Nacht, Spät aus demselben Gewerk wie die Nacht, Spät mit B
+  aus dem anderen Gewerk** – alle anderen Tagschicht (eine Woche ohne Eintrag heißt
+  „ist da“). Die Prüfzeile unter dem Raster zeigt je Woche „passt“ oder was fehlt.
+  ![Vorlage](bilder/schicht-vorlage-1.png)
+  Im Raster: Mitarbeiter je Zeile wählen, Schicht je Woche wählen (Tag, Früh,
+  Früh + WE = Früh mit Bereitschaft Sa/So, Spät, Spät mit B, Nacht), Takt kürzer
+  oder länger, Zeilen dazu oder weg. **Eine Zeile ohne Mitarbeiter** (z. B. die
+  fünfte Elektriker-Stelle) trägt nichts ein – ihre Schichten meldet die Vorschau
+  als „offen“. „Als Text ansehen / einfügen …“ zeigt die Vorlage als Text
+  (`Name (Mechaniker): F B N T T FW S T T T`) und übernimmt einen eingefügten
+  Text. „Vorlage speichern“ legt sie in die gemeinsamen Daten.
+  Teil 2 „In den Plan eintragen“: Zeitraum wählen, die Vorschau zeigt je Woche die
+  Änderungen, was von Hand geplant ist und bleibt, was offen ist und ob die Woche
+  danach nach der Regel besetzt ist. Häkchen je Woche zum Abwählen, **ein**
+  Speichern für alles Gewählte.
+  ![Vorschau und Eintragen](bilder/schicht-vorlage-2.png)
+  **Von Hand Geplantes bleibt immer**: Hat jemand in einer Woche auch nur einen
+  Tag von Hand (Urlaub, Tausch, Vertretung), bleibt seine ganze Woche unberührt.
+  Geändert werden nur leere Tage und Einträge, die das Cockpit selbst
+  fortgeschrieben hat; Feiertage bleiben frei. **Urlaubsvertretung**: Tritt
+  jemand seine Schicht wegen Urlaub nicht an und steht ein Kollege desselben
+  Gewerks schon auf genau dieser Schicht, bleibt dessen Woche ebenfalls stehen.
+  Wochen, die gegen die Regel verstoßen, tragen im Wochenkopf ein gelbes Feld mit
+  Warnzeichen (nur kommende, schon geplante Wochen; ein Klick öffnet den Dialog ab
+  dieser Woche)
 - **Planung** – Arbeitsverteilung je Tag/Person (Excel-KW-Stil)
 - **Backlog** – Sammlung offener Arbeiten mit Prioritäten
 - **TPM-Plan & R+I** – wiederkehrende Wartungen und Inspektionen
