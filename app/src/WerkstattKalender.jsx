@@ -8,6 +8,7 @@ import { leseArbeitsmappe, findeKopfbereich, erkenneSpalten, leseOeeZeilen, lese
 import * as eingangsordner from "./eingangsordner.js";
 import { pruefeUmschaltDatei } from "./server-client.js";
 import { VORLAGE_KATEGORIE, WECHSELSCHICHTEN, CODES, CODE_WERT, CODE_TEXT, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, vorlagePruefen, teamMitVorlage, schichtIndex, wocheLesen, wocheVerstossText, nachVorlagePlanen, planAnwenden } from "./schichtvorlage.js";
+import { jahresplanLeute, jahresplanHtml } from "./jahresplan.js";
 import { useTickets, TicketAnsicht } from "./tickets.jsx";
 import { Morgenrunde } from "./morgenrunde.jsx";
 
@@ -3511,6 +3512,8 @@ function App() {
   const [matrixPick, setMatrixPick] = useState(null); // {person, datum, links, oben} | null - Zellen-Dropdown
   // Schichten nach Vorlage (Roll-out 95): {entwurf, von, bis, abgewaehlt:Set(Montag), fertig, gesichert, textOffen, text, textFehler} | null
   const [vorlageDlg, setVorlageDlg] = useState(null);
+  // Personalisierter Jahres-Schichtplan (Roll-out 96): {person: "" | Name | "*" = alle, jahr} | null
+  const [personPlanDlg, setPersonPlanDlg] = useState(null);
   const [matrixNotizHover, setMatrixNotizHover] = useState(null); // {links, oben, notizen} | null - Excel-artiger Notiz-Kasten beim Zeigen
   // Pinnwand (Cockpit-Übersicht): neuer Zettel
   const [zettelOpen, setZettelOpen] = useState(false);
@@ -10409,7 +10412,7 @@ function App() {
      jedem Render neu anzumelden. */
   const tastenKontext = useRef({});
   tastenKontext.current = {
-    dialogOffen: !!(modal || stoerModal || druckWahlOffen || registerItem || nachbestellOffen || kuerzelOffen),
+    dialogOffen: !!(modal || stoerModal || druckWahlOffen || personPlanDlg || registerItem || nachbestellOffen || kuerzelOffen),
     nurKuerzel: kuerzelOffen,
     nacht: () => setNachtModus((n) => !n),
     drucken: () => { if (druckAngebot()) oeffneDruckWahl(); },
@@ -15251,6 +15254,18 @@ function App() {
                   ↻ Schichten nach Vorlage …
                 </button>
               )}
+              {/* Personalisierter Jahresplan (Roll-out 96, Roberto 15.12.: „Das Ganze muss es als
+                  Button für Verwalter geben … der sich nennt personalisierten Plan drucken").
+                  Nur für Verwalter: das Blatt zeigt die Schichten aller Kollegen übers ganze Jahr. */}
+              {istVerwalter && team.length > 0 && (
+                <button data-personenplan-knopf
+                  onClick={() => setPersonPlanDlg({ person: "", jahr: my })}
+                  className="ml-2 px-3 py-1.5 rounded text-xs font-bold inline-flex items-center gap-1.5"
+                  style={{ backgroundColor: "white", color: "#1E2761", border: "1px solid #1E2761" }}
+                  title="Jahres-Schichtplan für einen Mitarbeiter: seine Schichten farbig, die Kollegen als Kürzel – A4 quer">
+                  <Printer size={13} /> Personalisierten Plan drucken
+                </button>
+              )}
               <span className="ml-auto text-xs text-slate-400">{readerMode
                 ? "Werkstattschichtplan – nur ansehen"
                 : "Werkstattschichtplan – fortlaufend über Monats- und Jahresgrenzen · Klick auf eine Zelle öffnet die Auswahl · gilt sofort auch in der Planung"}</span>
@@ -17875,6 +17890,97 @@ function App() {
           </ZiehbareKarte>
         </div>
 );
+      })()}
+
+      {/* Personalisierter Jahres-Schichtplan (Roll-out 96). Roberto 15.12.: „Ich wähle dann den
+          Mitarbeiter aus und dann wird dieser Plan erstellt in der App und dann kann ich den
+          drucken. Somit können auch Änderungen, die sich vor Neujahr ergeben, immer neu
+          ausgedruckt werden." Das Blatt entsteht bei jedem Öffnen frisch aus dem Plan - es wird
+          nichts gespeichert. Der Dialog bleibt nach dem Drucken offen, damit der nächste
+          Mitarbeiter ohne neuen Anlauf gewählt werden kann. */}
+      {personPlanDlg && istVerwalter && (() => {
+        const jahr = personPlanDlg.jahr;
+        const leute = jahresplanLeute(team, entries, jahr);
+        const alle = personPlanDlg.person === "*";
+        const wen = alle ? leute.map((q) => q.name) : leute.some((q) => q.name === personPlanDlg.person) ? [personPlanDlg.person] : [];
+        const html = wen.length
+          ? jahresplanHtml({ jahr, personen: wen, team, entries, feiertage: getHolidays(jahr),
+                             stand: `${todayKey.slice(8, 10)}.${todayKey.slice(5, 7)}.${todayKey.slice(0, 4)}` })
+          : "";
+        const datei = `werkstatt-schichtplan-${jahr}-${alle ? "alle" : (wen[0] || "").replace(/[^A-Za-z0-9äöüÄÖÜß]+/g, "-")}.html`;
+        const jahre = Array.from(new Set([today.getFullYear(), today.getFullYear() + 1, today.getFullYear() + 2, jahr])).sort();
+        // Blattmaße A4 quer bei 96 dpi; die Vorschau nimmt, was Bildschirm und Blattform hergeben (wie im Druck-Dialog).
+        const blattBreite = 1123, blattHoehe = 794;
+        const maxHoehe = Math.max(420, Math.round((typeof window !== "undefined" ? window.innerHeight : 900) * 0.72));
+        const massstab = Math.min(760 / blattBreite, maxHoehe / blattHoehe);
+        const rahmenBreite = Math.round(blattBreite * massstab);
+        const zu = () => setPersonPlanDlg(null);
+        return (
+          <div className="no-print"
+            style={{ position: "fixed", inset: 0, backgroundColor: "rgba(20,22,25,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: "16px" }}
+            onClick={zu}>
+            <ZiehbareKarte role="dialog" aria-label="Personalisierten Plan drucken" data-personenplan-dialog
+              style={{ backgroundColor: "white", borderRadius: "10px", padding: "22px", width: `${rahmenBreite + 330}px`, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", boxShadow: "0 12px 40px rgba(0,0,0,0.3)" }}
+              onClick={(ev) => ev.stopPropagation()}>
+              <div className="flex items-center justify-between mb-4">
+                <div className="font-bold text-sm">Personalisierten Plan drucken</div>
+                <button onClick={zu} className="text-slate-400 hover:text-slate-700" aria-label="Schließen"><X size={18} /></button>
+              </div>
+              <div className="flex gap-5">
+                <div style={{ flex: "1 1 auto", minWidth: 0 }}>
+                  <div className="text-[11px] font-black uppercase tracking-wide mb-1" style={{ color: "#8A9099" }}>Mitarbeiter</div>
+                  <select data-personenplan-person aria-label="Mitarbeiter wählen"
+                    value={personPlanDlg.person}
+                    onChange={(ev) => setPersonPlanDlg({ ...personPlanDlg, person: ev.target.value })}
+                    className="w-full px-3 py-2 rounded border bg-white text-xs font-bold mb-4"
+                    style={{ borderColor: "#C9D0D8", color: "#22262B" }}>
+                    <option value="">– bitte wählen –</option>
+                    {leute.map((q) => <option key={q.name} value={q.name}>{q.name}</option>)}
+                    {leute.length > 1 && <option value="*">Alle – je Mitarbeiter ein Blatt ({leute.length})</option>}
+                  </select>
+                  <div className="text-[11px] font-black uppercase tracking-wide mb-1" style={{ color: "#8A9099" }}>Jahr</div>
+                  <select data-personenplan-jahr aria-label="Jahr wählen"
+                    value={jahr}
+                    onChange={(ev) => setPersonPlanDlg({ ...personPlanDlg, jahr: Number(ev.target.value) })}
+                    className="px-2 py-1.5 rounded border bg-white text-xs font-bold mb-4"
+                    style={{ borderColor: "#C9D0D8", color: "#5B6572" }}>
+                    {jahre.map((j) => <option key={j} value={j}>{j}</option>)}
+                  </select>
+                  <div className="text-[11px]" style={{ color: "#8A9099", lineHeight: 1.5 }}>
+                    Der reguläre Jahresplan, wie er jetzt im Schichtplan steht: die eigenen Schichten farbig,
+                    daneben als Kürzel die Kollegen. Urlaub, Krank und Schule stehen nicht auf dem Blatt.
+                    Ändert sich der Plan, hier einfach neu drucken.
+                  </div>
+                </div>
+                <div style={{ flex: "0 0 auto", width: `${rahmenBreite}px` }}>
+                  <div className="text-[11px] font-black uppercase tracking-wide mb-1" style={{ color: "#8A9099" }}>
+                    Vorschau · A4 quer{wen.length > 1 ? ` · Blatt 1 von ${wen.length}` : ""}
+                  </div>
+                  <div style={{ width: `${rahmenBreite}px`, height: `${Math.round(blattHoehe * massstab)}px`,
+                                border: "1px solid #C9D0D8", boxShadow: "0 2px 8px rgba(0,0,0,0.08)", overflow: "hidden", backgroundColor: "white" }}>
+                    {html ? (
+                      <iframe title="Vorschau Jahresplan" aria-label="Vorschau Jahresplan" srcDoc={html}
+                        style={{ width: `${blattBreite}px`, height: `${blattHoehe}px`, border: "none",
+                                 transform: `scale(${massstab})`, transformOrigin: "top left" }} />
+                    ) : (
+                      <div className="text-xs" style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A9099" }}>Erst links den Mitarbeiter wählen.</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 mt-4">
+                <button onClick={zu} className="px-3 py-1.5 rounded font-bold text-xs border"
+                  style={{ backgroundColor: "white", borderColor: "#C9D0D8", color: "#5B6572" }}>Schließen</button>
+                <button data-personenplan-zeigen disabled={!html} onClick={() => zeigeBlatt(html)}
+                  className="px-4 py-1.5 rounded font-bold text-xs uppercase tracking-wide border"
+                  style={{ backgroundColor: "white", borderColor: "#2F6690", color: "#2F6690", opacity: html ? 1 : 0.45 }}>Am Bildschirm zeigen</button>
+                <button data-personenplan-drucken disabled={!html} onClick={() => openPrintWindow(html, datei)}
+                  className="flex items-center gap-2 text-white px-4 py-1.5 rounded font-bold text-xs uppercase tracking-wide"
+                  style={{ backgroundColor: "#C97A2B", opacity: html ? 1 : 0.45 }}><Printer size={14} /> Drucken</button>
+              </div>
+            </ZiehbareKarte>
+          </div>
+        );
       })()}
 
       {shareOpen && (

@@ -867,6 +867,19 @@ Störungen, nicht den Rest.
 - **Schichtplan:** Monatsmatrix, je Person und Tag eine Schicht (Früh/Spät/Nacht u. a.).
   Zwei Ausdrucke: **Monat** (die Matrix, quer) und **Wochen** – je Kalenderwoche
   ein Blatt im Querformat, gedacht fürs Schwarze Brett.
+  **Personalisierter Jahresplan (nur Verwalter, seit 15.12.):** Der Knopf
+  **Personalisierten Plan drucken** neben „Schichten nach Vorlage" öffnet einen
+  Dialog: Mitarbeiter wählen (oder **Alle – je Mitarbeiter ein Blatt**), Jahr
+  wählen, rechts steht die Vorschau, dann **Drucken** oder **Am Bildschirm
+  zeigen**. Das Blatt (A4 quer, immer eine Seite) zeigt das ganze Jahr: zwölf
+  Monate als Spalten, die Tage untereinander, jede Kalenderwoche an der blauen
+  Leiste. Die eigene Schicht färbt die ganze Tages-Kachel, daneben stehen als
+  Kürzel die Kollegen des Tages (F Früh, SB Spät mit Bereitschaft, S Spät,
+  N Nacht, B Bereitschaft Sa/So); Feiertage stehen mit Namen in der Kachel.
+  Es ist der **reguläre Jahresplan**: Urlaub, Krank und Schule stehen nicht
+  darauf – solche Tage bleiben leer. Das Blatt entsteht bei jedem Öffnen frisch
+  aus dem Schichtplan; ändert sich der Plan, einfach neu drucken. Gespeichert
+  wird dabei nichts.
 - **Drucken:** In jedem Bereich, in dem es etwas zu drucken gibt, sitzt der
   Knopf **Drucken** an derselben Stelle – **oben rechts** in der Kopfleiste.
   Ein Klick fragt erst, was aufs Papier soll, und zeigt **daneben eine
