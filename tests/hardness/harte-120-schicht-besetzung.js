@@ -54,6 +54,15 @@
 //       - wer nicht in der Vorlage steht, verliert seine fortgeschriebenen Schichten
 //         (Leiter KW3: Früh → Tag, „nicht in der Vorlage").
 //       Rot-Nachweis dafür: gegen app-vor-rollout-95-xaver.html (Stand a8c82ef, 1.299.860 Bytes).
+//  (Y)  Roberto 15.12.: „wie ist es, wenn man mich mit reinberechnet? Wie 26 schon" →
+//       „mit mir, Nacht auch erstmal bei mir belassen". Mit ihm sind es sechs Mechaniker
+//       im 12-Wochen-Ring, die fünf Elektriker bleiben im 10-Wochen-Ring:
+//       - Takt je Gewerk einzeln stellbar; Mechaniker-Zeilen 12 Felder, Elektriker 10;
+//         statt der Prüfzeile je Spalte eine Prüfung über den Umlauf (60 Wochen);
+//       - Rechenlogik: 12er- und 10er-Ring zusammen erfüllen die Regel in allen 60 Wochen,
+//         Text hin und zurück gleich, jede Zeile läuft in ihrem eigenen Takt weiter;
+//         eine alte Vorlage ohne Takt-Angabe gilt für beide Gewerke gleich.
+//       Rot-Nachweis dafür: gegen app-vor-rollout-95-takt.html (Stand nach dem Nachtrag „Xaver").
 //  (E)  Keine Skriptfehler.
 //
 // Rot-Nachweis: Gegen den Bau davor (C:\Users\rciraci\BTA-Werkzeuge\rot-nachweis\
@@ -183,8 +192,21 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
   const stand0 = (await p.locator("[data-vorlage-stand]").innerText().catch(() => "")).trim();
   const zeilen0 = await p.locator("[data-vorlage-zeile]").evaluateAll((els) => els.map((e) => e.getAttribute("data-vorlage-zeile")));
   ok("(B2) Ohne gespeicherte Vorlage: Ausgangs-Vorschlag, 10 Wochen, je 5 Zeilen (Mechaniker: 3 Namen + 2 leer, Elektriker: 2 Namen + 3 leer), Start 04.01.2027",
-    /Ausgangs-Vorschlag/.test(stand0) && /10 Wochen/.test(await p.locator("[data-vorlage-wochen]").innerText().catch(() => "")) && zeilen0.join(",") === "M Eins,M Zwei,M Drei,leer-mech,leer-mech,E Eins,E Zwei,leer-elek,leer-elek,leer-elek"
+    /Ausgangs-Vorschlag/.test(stand0) && /10 Wochen/.test(await p.locator('[data-vorlage-wochen="mech"]').innerText().catch(() => "")) && /10 Wochen/.test(await p.locator('[data-vorlage-wochen="elek"]').innerText().catch(() => "")) && zeilen0.join(",") === "M Eins,M Zwei,M Drei,leer-mech,leer-mech,E Eins,E Zwei,leer-elek,leer-elek,leer-elek"
     && (await p.locator("#vorlage-start").inputValue().catch(() => "")) === "2027-01-04", stand0 + " · " + zeilen0.join(","));
+  // (Y) Takt je Gewerk: Mechaniker auf 12 Wochen stellen, Elektriker bleiben bei 10
+  const spaltenVorher = await p.locator("[data-vorlage-pruefung] td[data-vorlage-woche-ok]").count();
+  await p.locator('[data-vorlage-wochen-plus="mech"]').click().catch(() => {});
+  await p.locator('[data-vorlage-wochen-plus="mech"]').click().catch(() => {});
+  await p.waitForTimeout(300);
+  const taktBild = await p.evaluate(() => {
+    const zeilen = [...document.querySelectorAll("[data-vorlage-raster] tbody tr[data-vorlage-zeile]")].map((tr) => tr.querySelectorAll("select[data-vorlage-zelle]").length);
+    const um = document.querySelector("[data-vorlage-umlauf]");
+    const t = (g) => { const e = document.querySelector(`[data-vorlage-wochen="${g}"]`); return e ? e.textContent.trim() : ""; };
+    return { mech: t("mech"), elek: t("elek"), zeilen: zeilen.join(","), umlauf: um ? um.getAttribute("data-vorlage-umlauf") + ":" + um.textContent.replace(/\s+/g, " ").trim() : "", spalten: document.querySelectorAll("[data-vorlage-pruefung] td[data-vorlage-woche-ok]").length };
+  });
+  ok("(Y) Takt je Gewerk: Mechaniker auf 12 Wochen gestellt, Elektriker bleiben bei 10; Mechaniker-Zeilen haben 12 Felder, Elektriker-Zeilen 10; statt der Prüfung je Spalte steht eine Prüfung über den Umlauf von 60 Wochen",
+    spaltenVorher === 10 && taktBild.mech === "12 Wochen" && taktBild.elek === "10 Wochen" && taktBild.zeilen === "12,12,12,12,12,10,10,10,10,10" && /^[01]:.*60 Wochen/.test(taktBild.umlauf) && taktBild.spalten === 0, JSON.stringify(taktBild).slice(0, 300));
   await p.locator('[data-vorlage-dialog] button[aria-label="Schließen"]').click().catch(() => {});
 
   await vorlageEinfuegen(p);
@@ -302,7 +324,26 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
     const azubi = { zeile: v2.zeilen[5].name + "/" + v2.zeilen[5].gewerk, offen: mit.summen.offeneSchichten, kw2: mit.wochen[1].nachher.join("·") || "passt",
       kw2Azubi: mit.wochen[1].aenderungen.filter((a) => a.person === "Azubi Eins").map((a) => a.rolle + ":" + a.nach).join(),
       rolle: rolle(v2, "Azubi Eins"), rolleOhne: rolle(v, "Azubi Eins"), leiter: rolle(v2, "Leiter"), zweit: mitZweit.summen.aenderungen, verletzt: mit.summen.verletztNachher };
-    return { azubi, erst: erst.summen, zweit: zweit.summen, gleich: JSON.stringify(zurueck) === JSON.stringify(v), takt: [M.taktWoche(v, "2027-01-04"), M.taktWoche(v, "2027-02-01"), M.taktWoche(v, "2026-12-28")].join(","),
+    // (Y) Sechs Mechaniker im 12-Wochen-Ring, fünf Elektriker im 10-Wochen-Ring (Stellen wie in Robertos Plan)
+    const elf = Array.from({ length: 6 }, (_, i) => ({ name: "M" + i, rolle: "mech" })).concat(Array.from({ length: 5 }, (_, i) => ({ name: "E" + i, rolle: "elek" })));
+    const ringText = ["Schichtplan-Vorlage, Takt Mechaniker 12 Wochen, Elektriker 10 Wochen, Woche 1 ab 2027-01-04",
+      "M0 (Mechaniker): B N T T FW S T T T T T F", "M1 (Mechaniker): T T FW S T T T T T F B N", "M2 (Mechaniker): FW S T T T T T F B N T T",
+      "M3 (Mechaniker): T T T T T F B N T T FW S", "M4 (Mechaniker): T T T F B N T T FW S T T", "M5 (Mechaniker): T F B N T T FW S T T T T",
+      "E0 (Elektriker): F B N T T FW S T T T", "E1 (Elektriker): N T T FW S T T T F B", "E2 (Elektriker): T FW S T T T F B N T",
+      "E3 (Elektriker): S T T T F B N T T FW", "E4 (Elektriker): T T F B N T T FW S T"].join("\n");
+    let ring = null;
+    if (M.vorlageUmlauf) {
+      const vr = M.vorlageAusText(ringText, elf, "");
+      const pr = M.vorlagePruefen(vr, elf);
+      const plan = M.nachVorlagePlanen([], elf, vr, { von: "2027-01-04", bis: "2028-02-27", heute: "2026-12-09", feiertage: new Map() });
+      const nach = (i, name) => plan.wochen[i].aenderungen.filter((a) => a.person === name).map((a) => a.nach).join();
+      const alt = M.vorlageNormal({ start: "2027-01-04", wochen: 4, zeilen: [{ name: "", gewerk: "mech", werte: ["F", "B", "S", "T"] }, { name: "", gewerk: "elek", werte: ["B", "S", "F", "N"] }] });
+      ring = { takt: vr.takt.mech + "/" + vr.takt.elek + "/" + vr.wochen, umlauf: M.vorlageUmlauf(vr), geprueft: pr.length, verstoesse: pr.filter((x) => x.verstoesse.length).length,
+        laengen: vr.zeilen.map((z) => z.werte.length).join(","), kopf: M.vorlageAlsText(vr).split("\n")[0], gleich: JSON.stringify(M.vorlageAusText(M.vorlageAlsText(vr), elf, "")) === JSON.stringify(vr),
+        wochen: plan.summen.wochen, verletzt: plan.summen.verletztNachher, w12: nach(11, "M0") + "|" + nach(11, "E0"), w13: nach(12, "M0") + "|" + nach(12, "E0"), taktText: String(plan.wochen[12].taktWoche),
+        alt: alt.takt.mech + "/" + alt.takt.elek + "/" + alt.wochen };
+    }
+    return { ring, azubi, erst: erst.summen, zweit: zweit.summen, gleich: JSON.stringify(zurueck) === JSON.stringify(v), takt: [M.taktWoche(v, "2027-01-04"), M.taktWoche(v, "2027-02-01"), M.taktWoche(v, "2026-12-28")].join(","),
       grundtakt: M.vorlagePruefen(M.vorlageVorschlag(zehn, "2027-01-04"), zehn).map((x) => x.verstoesse.length).join("") };
   }, { start: vorher, text: VORLAGE_TEXT });
   ok("(R) Alles anwenden und noch einmal rechnen: 0 Änderungen; offen bleiben dieselben 2 Schichten",
@@ -311,6 +352,11 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
     !!direkt && direkt.gleich === true && direkt.takt === "0,0,3" && direkt.grundtakt === "0000000000", JSON.stringify(direkt && [direkt.gleich, direkt.takt, direkt.grundtakt]));
   ok("(X) Rechenlogik: ‚Azubi Eins (Elektriker)' im Text bleibt mit Namen in der Elektriker-Zeile und zählt als Elektriker (nur mit dieser Vorlage; der Leiter bleibt ohne Gewerk); 0 Schichten offen, KW2 passt; zweiter Lauf 0 Änderungen",
     !!direkt && !!direkt.azubi && direkt.azubi.zeile === "Azubi Eins/elek" && direkt.azubi.rolle === "elek" && direkt.azubi.rolleOhne === "azubi" && direkt.azubi.leiter === "" && direkt.azubi.offen === 0 && direkt.azubi.kw2 === "passt" && direkt.azubi.kw2Azubi === "elek:Früh" && direkt.azubi.zweit === 0, JSON.stringify(direkt && direkt.azubi));
+  ok("(Y) Rechenlogik: Text mit 12 Kürzeln je Mechaniker und 10 je Elektriker → Takt 12/10, Umlauf 60 Wochen, alle 60 Wochen der Vorlage passen, Text hin und zurück gleich; eine alte Vorlage ohne Takt-Angabe gilt für beide Gewerke (4/4)",
+    !!direkt && !!direkt.ring && direkt.ring.takt === "12/10/12" && direkt.ring.umlauf === 60 && direkt.ring.geprueft === 60 && direkt.ring.verstoesse === 0 && direkt.ring.laengen === "12,12,12,12,12,12,10,10,10,10,10"
+    && direkt.ring.kopf === "Schichtplan-Vorlage, Takt Mechaniker 12 Wochen, Elektriker 10 Wochen, Woche 1 ab 2027-01-04" && direkt.ring.gleich === true && direkt.ring.alt === "4/4/4", JSON.stringify(direkt && direkt.ring));
+  ok("(Y) Rechenlogik: 60 Wochen ab 04.01.2027 eingeplant, jede passt; jede Zeile läuft im eigenen Takt weiter (Woche 12: M0 Früh, E0 Spät mit B; Woche 13: M0 wieder Spät mit B, E0 schon Nacht; Anzeige ‚M 1 · E 3')",
+    !!direkt && !!direkt.ring && direkt.ring.wochen === 60 && direkt.ring.verletzt === 0 && direkt.ring.w12 === "Früh|Spät mit B" && direkt.ring.w13 === "Spät mit B|Nacht" && direkt.ring.taktText === "M 1 · E 3", JSON.stringify(direkt && direkt.ring).slice(0, 200));
   ok("(E) Keine Skriptfehler (ohne gemeinsame Datei)", fehler.length === 0, fehler.join(" | "));
   await ctx.close();
 

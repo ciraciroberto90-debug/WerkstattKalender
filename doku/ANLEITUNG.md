@@ -46,6 +46,13 @@ Es bündelt die tägliche Werkstattorganisation an einem Ort:
   aus dem anderen Gewerk** – alle anderen Tagschicht (eine Woche ohne Eintrag heißt
   „ist da“). Die Prüfzeile unter dem Raster zeigt je Woche „passt“ oder was fehlt.
   ![Vorlage](bilder/schicht-vorlage-1.png)
+  **Takt je Gewerk** (seit 15.12.): Mechaniker und Elektriker haben je einen
+  eigenen Takt („Takt Mechaniker − 12 Wochen +“, „Takt Elektriker − 10 Wochen +“).
+  Mit sechs Mechanikern (der Werkstattleiter läuft mit) ist es ein 12-Wochen-Ring
+  – 3er-Block, 2 Wochen Tag, 2er-Block, 5 Wochen Tag –, mit fünf Elektrikern ein
+  10-Wochen-Ring. Sind die Takte verschieden, prüft die Prüfzeile den ganzen
+  Umlauf, bis beide Gewerke wieder wie am Anfang stehen (12 und 10 → 60 Wochen),
+  und nennt die erste Woche, die nicht passt.
   Im Raster: Mitarbeiter je Zeile wählen, Schicht je Woche wählen (Tag, Früh,
   Früh + WE = Früh mit Bereitschaft Sa/So, Spät, Spät mit B, Nacht), Takt kürzer
   oder länger, Zeilen dazu oder weg. **Eine Zeile ohne Mitarbeiter** (z. B. die
@@ -54,7 +61,8 @@ Es bündelt die tägliche Werkstattorganisation an einem Ort:
   „Azubis und weitere“ zur Wahl und zählen dann mit dem Gewerk der Zeile (seit
   15.12.: ein Azubi, der schon als fünfter Elektriker mitläuft, braucht keine
   andere Rolle in den Einstellungen). „Als Text ansehen / einfügen …“ zeigt die Vorlage als Text
-  (`Name (Mechaniker): F B N T T FW S T T T`) und übernimmt einen eingefügten
+  (`Name (Mechaniker): F B N T T FW S T T T`; so viele Kürzel wie der Takt des
+  Gewerks Wochen hat) und übernimmt einen eingefügten
   Text. „Vorlage speichern“ legt sie in die gemeinsamen Daten.
   Teil 2 „In den Plan eintragen“: Zeitraum wählen, die Vorschau zeigt je Woche die
   Änderungen, was von Hand geplant ist und bleibt, was offen ist und ob die Woche

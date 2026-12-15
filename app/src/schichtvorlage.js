@@ -66,17 +66,34 @@ const gueltigesDatum = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 
 /* ---------- Die Vorlage selbst ---------- */
 
+/* Takt je Gewerk (Roberto 15.12.: „wie ist es, wenn man mich mit reinberechnet? Wie 26
+   schon, da war ich ja auch dabei" - Antwort: „mit mir, Nacht auch erstmal bei mir
+   belassen"). Mit ihm sind es SECHS Mechaniker; die laufen im 12-Wochen-Ring (am Plan
+   2026 nachgemessen), die fünf Elektriker im 10-Wochen-Ring. Ein gemeinsamer Takt für
+   elf Leute kann die Regel nicht erfüllen (Spät mit B muss aus dem anderen Gewerk
+   kommen als die Nacht - bei ungerader Zahl geht das Abwechseln nicht auf). Deshalb
+   hat jede Zeile die Länge des Takts ihres Gewerks. `wochen` bleibt die größere der
+   beiden Längen (Breite des Rasters); ältere Vorlagen kennen nur `wochen` für beide. */
+const taktZahl = (x, sonst) => Math.max(2, Math.min(26, Math.round(Number(x)) || sonst));
+const ggT = (a, b) => (b ? ggT(b, a % b) : a);
+// Nach so vielen Wochen stehen beide Gewerke wieder wie am Anfang (kgV, höchstens drei Jahre).
+export const vorlageUmlauf = (v) => Math.min(156, (v.takt.mech * v.takt.elek) / ggT(v.takt.mech, v.takt.elek));
+const stelle = (zeile, wochenSeitStart) => ((wochenSeitStart % zeile.werte.length) + zeile.werte.length) % zeile.werte.length;
 // Gespeichertes ist fremde Eingabe: nur bekannte Werte übernehmen, Länge angleichen.
 export function vorlageNormal(roh) {
   if (!roh || !Array.isArray(roh.zeilen)) return null;
-  const wochen = Math.max(2, Math.min(26, Number(roh.wochen) || 10));
-  const zeilen = roh.zeilen.filter((z) => z && typeof z === "object").slice(0, 30).map((z) => ({
-    name: String(z.name || "").trim().slice(0, 60),
-    gewerk: z.gewerk === "elek" ? "elek" : "mech",
-    werte: Array.from({ length: wochen }, (_, w) => (Array.isArray(z.werte) && CODES.includes(z.werte[w]) ? z.werte[w] : "T")),
-  }));
+  const gemeinsam = taktZahl(roh.wochen, 10);
+  const takt = { mech: taktZahl(roh.takt && roh.takt.mech, gemeinsam), elek: taktZahl(roh.takt && roh.takt.elek, gemeinsam) };
+  const zeilen = roh.zeilen.filter((z) => z && typeof z === "object").slice(0, 30).map((z) => {
+    const gewerk = z.gewerk === "elek" ? "elek" : "mech";
+    return {
+      name: String(z.name || "").trim().slice(0, 60),
+      gewerk,
+      werte: Array.from({ length: takt[gewerk] }, (_, w) => (Array.isArray(z.werte) && CODES.includes(z.werte[w]) ? z.werte[w] : "T")),
+    };
+  });
   if (!zeilen.length) return null;
-  return { start: gueltigesDatum(roh.start) ? montagKey(roh.start) : "", wochen, zeilen };
+  return { start: gueltigesDatum(roh.start) ? montagKey(roh.start) : "", wochen: Math.max(takt.mech, takt.elek), takt, zeilen };
 }
 export function vorlageAusEintraegen(entries) {
   const e = (entries || []).find((x) => x && x.category === VORLAGE_KATEGORIE && x.id === VORLAGE_ID);
@@ -84,7 +101,7 @@ export function vorlageAusEintraegen(entries) {
 }
 // name und date braucht jeder Eintrag (Lade-Filter der App); date = Start-Woche.
 export function vorlageEintrag(v) {
-  return { id: VORLAGE_ID, category: VORLAGE_KATEGORIE, name: "Schicht-Vorlage", date: v.start, start: v.start, wochen: v.wochen, zeilen: v.zeilen.map((z) => ({ name: z.name, gewerk: z.gewerk, werte: z.werte.slice() })) };
+  return { id: VORLAGE_ID, category: VORLAGE_KATEGORIE, name: "Schicht-Vorlage", date: v.start, start: v.start, wochen: v.wochen, takt: { mech: v.takt.mech, elek: v.takt.elek }, zeilen: v.zeilen.map((z) => ({ name: z.name, gewerk: z.gewerk, werte: z.werte.slice() })) };
 }
 // Ausgangs-Vorschlag, solange nichts gespeichert ist: der bestätigte 10-Wochen-Takt,
 // im Gewerk je zwei Wochen versetzt, Elektriker eine Woche hinter den Mechanikern.
@@ -98,7 +115,7 @@ export function vorlageVorschlag(team, start) {
       zeilen.push({ name: leute[k] || "", gewerk: g, werte: GRUNDTAKT.map((_, w) => GRUNDTAKT[(((w - versatz) % 10) + 10) % 10]) });
     }
   });
-  return { start: gueltigesDatum(start) ? montagKey(start) : "", wochen: 10, zeilen };
+  return { start: gueltigesDatum(start) ? montagKey(start) : "", wochen: 10, takt: { mech: 10, elek: 10 }, zeilen };
 }
 // Gewerk einer Zeile: Mechaniker und Elektriker behalten ihr eigenes; wer sonst in der
 // Zeile steht (ein Azubi, der schon mitläuft), zählt mit dem Gewerk der Zeile.
@@ -120,7 +137,8 @@ export function teamMitVorlage(team, v) {
    ein Azubi aus dem Team bleibt mit Namen stehen und bekommt das Gewerk aus der Klammer. */
 export function vorlageAlsText(v) {
   const zaehler = { mech: 0, elek: 0 };
-  const zeilen = [`Schichtplan-Vorlage, Takt ${v.wochen} Wochen` + (v.start ? `, Woche 1 ab ${v.start}` : "")];
+  const taktText = v.takt.mech === v.takt.elek ? `Takt ${v.wochen} Wochen` : `Takt Mechaniker ${v.takt.mech} Wochen, Elektriker ${v.takt.elek} Wochen`;
+  const zeilen = [`Schichtplan-Vorlage, ${taktText}` + (v.start ? `, Woche 1 ab ${v.start}` : "")];
   v.zeilen.forEach((z) => { zaehler[z.gewerk]++; zeilen.push(`${z.name || GEWERK_NAME[z.gewerk] + " " + zaehler[z.gewerk]} (${GEWERK_NAME[z.gewerk]}): ${z.werte.join(" ")}`); });
   zeilen.push("Legende: T Tag, F Früh, FW Früh + Bereitschaft Sa/So, S Spät, B Spät + B, N Nacht");
   return zeilen.join("\n");
@@ -136,17 +154,23 @@ export function vorlageAusText(text, team, start) {
     zeilen.push({ name: bekannt ? m[1] : "", gewerk, werte: m[3].split(/[\s,;]+/) });
   });
   if (!zeilen.length) return null;
+  // Takt je Gewerk = die längste Zeile dieses Gewerks (Mechaniker 12, Elektriker 10 Kürzel)
   const wochen = Math.max(...zeilen.map((z) => z.werte.length));
+  const laenge = (g) => Math.max(0, ...zeilen.filter((z) => z.gewerk === g).map((z) => z.werte.length)) || wochen;
   const ab = /Woche 1 ab (\d{4}-\d{2}-\d{2})/.exec(String(text || ""));
   zeilen.sort((a, b) => (a.gewerk === "mech" ? 0 : 1) - (b.gewerk === "mech" ? 0 : 1));
-  return vorlageNormal({ start: ab ? ab[1] : start, wochen, zeilen });
+  return vorlageNormal({ start: ab ? ab[1] : start, wochen, takt: { mech: laenge("mech"), elek: laenge("elek") }, zeilen });
 }
 
 // Welche Woche des Takts ist die Woche mit diesem Montag? (UTC, damit die Sommerzeit keine Woche verschiebt)
-export function taktWoche(v, montagIso) {
+const wochenSeit = (v, montagIso) => {
   const utc = (iso) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
-  const diff = Math.round((utc(montagIso) - utc(v.start)) / (7 * 86400000));
-  return ((diff % v.wochen) + v.wochen) % v.wochen;
+  return Math.round((utc(montagIso) - utc(v.start)) / (7 * 86400000));
+};
+// laenge: Takt des Gewerks, um das es geht (ohne Angabe der längere der beiden)
+export function taktWoche(v, montagIso, laenge) {
+  const n = laenge || v.wochen;
+  return ((wochenSeit(v, montagIso) % n) + n) % n;
 }
 
 /* ---------- Die Regel ---------- */
@@ -170,12 +194,13 @@ export function regelVerstoesse(leute) {
   }
   return t;
 }
-// Die Vorlage selbst prüfen: je Woche des Takts die Verstöße (unbesetzte Zeilen zählen mit -
-// die Vorlage beschreibt den Soll-Zustand, nicht wer gerade fehlt).
+// Die Vorlage selbst prüfen: je Woche des Umlaufs die Verstöße (unbesetzte Zeilen zählen mit -
+// die Vorlage beschreibt den Soll-Zustand, nicht wer gerade fehlt). Bei gleichem Takt beider
+// Gewerke ist der Umlauf der Takt; bei 12 und 10 Wochen sind es 60 Wochen.
 export function vorlagePruefen(v, team) {
   const rolleVon = new Map((team || []).map((m) => [m.name, m.rolle]));
-  return Array.from({ length: v.wochen }, (_, w) => {
-    const leute = v.zeilen.map((z) => ({ rolle: gewerkVon(z, rolleVon), stand: CODE_WERT[z.werte[w]] }));
+  return Array.from({ length: vorlageUmlauf(v) }, (_, w) => {
+    const leute = v.zeilen.map((z) => ({ rolle: gewerkVon(z, rolleVon), stand: CODE_WERT[z.werte[stelle(z, w)]] }));
     const nacht = leute.find((p) => p.stand === "Nacht");
     return { verstoesse: regelVerstoesse(leute), nachtGewerk: nacht ? nacht.rolle : null };
   });
@@ -247,7 +272,9 @@ export function nachVorlagePlanen(entries, teamRoh, v, { von, bis, heute, feiert
   const ende = datum(bis);
   for (let mo = montagVon(von); mo <= ende; mo = addDays(mo, 7)) {
     const w = wocheLesen(index, team, mo, feiertage);
-    const tw = taktWoche(v, w.montag);
+    const seit = wochenSeit(v, w.montag);
+    const twM = taktWoche(v, w.montag, v.takt.mech) + 1, twE = taktWoche(v, w.montag, v.takt.elek) + 1;
+    const taktText = v.takt.mech === v.takt.elek ? twM : `M ${twM} · E ${twE}`;
     const personVon = new Map(w.personen.map((p) => [p.name, p]));
     const standNach = new Map(w.personen.map((p) => [p.name, p.stand]));
     const aenderungen = [], handBleibt = [], offen = [], vertretung = [];
@@ -256,7 +283,7 @@ export function nachVorlagePlanen(entries, teamRoh, v, { von, bis, heute, feiert
     //    statt Früh), macht seine Schicht frei - die Woche selbst gehört dem Planer.
     const freiGeworden = [];
     const zeilen = v.zeilen.map((z) => {
-      const code = z.werte[tw], soll = CODE_WERT[code];
+      const code = z.werte[stelle(z, seit)], soll = CODE_WERT[code];
       const p = z.name && imTeam.has(z.name) && !gesehen.has(z.name) ? personVon.get(z.name) : null;
       if (p) gesehen.add(z.name);
       if (p && p.hand && p.stand !== soll) {
@@ -321,7 +348,7 @@ export function nachVorlagePlanen(entries, teamRoh, v, { von, bis, heute, feiert
     if (vorher.length) summen.verletztVorher++;
     if (nachher.length) summen.verletztNachher++;
     summen.offeneSchichten += offen.length;
-    wochen.push({ montag: w.montag, jahr: w.jahr, kw: w.kw, taktWoche: tw + 1, aenderungen, handBleibt, vertretung, offen, vorher, nachher, nurFeiertage: !w.arbeitstage.length });
+    wochen.push({ montag: w.montag, jahr: w.jahr, kw: w.kw, taktWoche: taktText, aenderungen, handBleibt, vertretung, offen, vorher, nachher, nurFeiertage: !w.arbeitstage.length });
   }
   return { von: montagKey(von), bis, wochen, summen };
 }
@@ -335,4 +362,4 @@ export function planAnwenden(entries, wochen) {
 }
 
 // Test-Zugang (harte-120): die reine Rechenlogik direkt messbar machen
-if (typeof window !== "undefined") window.__wkVorlageTest = { teamMitVorlage, vorlageNormal, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, taktWoche, regelVerstoesse, vorlagePruefen, schichtIndex, wocheLesen, nachVorlagePlanen, planAnwenden };
+if (typeof window !== "undefined") window.__wkVorlageTest = { teamMitVorlage, vorlageUmlauf, vorlageNormal, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, taktWoche, regelVerstoesse, vorlagePruefen, schichtIndex, wocheLesen, nachVorlagePlanen, planAnwenden };

@@ -15507,14 +15507,21 @@ function App() {
         const imTeam = new Set(team.map((m) => m.name));
         const vergeben = new Set(v.zeilen.map((z) => z.name).filter(Boolean));
         const zeileAendern = (i, teil) => setV({ ...v, zeilen: v.zeilen.map((z, k) => (k === i ? { ...z, ...teil } : z)) });
-        const wochenAendern = (d) => {
-          const n = Math.max(2, Math.min(26, v.wochen + d));
-          if (n !== v.wochen) setV({ ...v, wochen: n, zeilen: v.zeilen.map((z) => ({ ...z, werte: Array.from({ length: n }, (_, w) => z.werte[w] || "T") })) });
+        // Takt je Gewerk (15.12.): mit Roberto sind es sechs Mechaniker im 12-Wochen-Ring,
+        // die fünf Elektriker bleiben im 10-Wochen-Ring - jede Zeile ist so lang wie der Takt ihres Gewerks.
+        const gleicherTakt = v.takt.mech === v.takt.elek;
+        // Ab elf Wochen schmalere Felder, damit ein 12-Wochen-Takt ohne Querrollen in den Dialog passt.
+        const schmal = v.wochen > 10;
+        const wochenAendern = (g, d) => {
+          const n = Math.max(2, Math.min(26, v.takt[g] + d));
+          if (n === v.takt[g]) return;
+          const takt = { ...v.takt, [g]: n };
+          setV({ ...v, takt, wochen: Math.max(takt.mech, takt.elek), zeilen: v.zeilen.map((z) => (z.gewerk === g ? { ...z, werte: Array.from({ length: n }, (_, w) => z.werte[w] || "T") } : z)) });
         };
         const zeileDazu = (g) => {
           const zeilen = [...v.zeilen];
           const letzte = zeilen.map((z) => z.gewerk).lastIndexOf(g);
-          zeilen.splice(letzte < 0 ? (g === "mech" ? 0 : zeilen.length) : letzte + 1, 0, { name: "", gewerk: g, werte: Array.from({ length: v.wochen }, () => "T") });
+          zeilen.splice(letzte < 0 ? (g === "mech" ? 0 : zeilen.length) : letzte + 1, 0, { name: "", gewerk: g, werte: Array.from({ length: v.takt[g] }, () => "T") });
           setV({ ...v, zeilen });
         };
         const ohneVorlage = (liste) => liste.filter((e) => e.category !== VORLAGE_KATEGORIE);
@@ -15576,10 +15583,14 @@ function App() {
                 <input id="vorlage-start" type="date" value={v.start}
                   onChange={(ev) => { if (gueltig(ev.target.value)) setV({ ...v, start: keyVon(montagVon(ev.target.value)) }); }}
                   className="rounded border px-2 py-1" style={{ borderColor: "#D6D9DC", fontWeight: 600 }} />
-                <span className="ml-2">Takt</span>
-                <button data-vorlage-wochen-minus onClick={() => wochenAendern(-1)} aria-label="Takt eine Woche kürzer" className="px-2 py-0.5 rounded border" style={knopf}>−</button>
-                <span data-vorlage-wochen>{v.wochen} Wochen</span>
-                <button data-vorlage-wochen-plus onClick={() => wochenAendern(1)} aria-label="Takt eine Woche länger" className="px-2 py-0.5 rounded border" style={knopf}>+</button>
+                {["mech", "elek"].map((g) => (
+                  <span key={g} className="inline-flex items-center gap-1 ml-2">
+                    <span>Takt {gewerkText[g]}</span>
+                    <button data-vorlage-wochen-minus={g} onClick={() => wochenAendern(g, -1)} aria-label={`Takt ${gewerkText[g]} eine Woche kürzer`} className="px-2 py-0.5 rounded border" style={knopf}>−</button>
+                    <span data-vorlage-wochen={g}>{v.takt[g]} Wochen</span>
+                    <button data-vorlage-wochen-plus={g} onClick={() => wochenAendern(g, 1)} aria-label={`Takt ${gewerkText[g]} eine Woche länger`} className="px-2 py-0.5 rounded border" style={knopf}>+</button>
+                  </span>
+                ))}
                 <span data-vorlage-stand className="ml-2 px-2 py-0.5 rounded-full font-bold" style={ungespeichert ? { backgroundColor: "#FDF0D5", color: "#9A5B00" } : { backgroundColor: "#EEF6F0", color: "#1F5E33" }}>
                   {!gespeichert && !dlg.entwurf ? "Ausgangs-Vorschlag – noch nicht gespeichert" : ungespeichert ? "geändert – noch nicht gespeichert" : dlg.gesichert ? "✓ Vorlage gespeichert" : "gespeicherte Vorlage"}
                 </span>
@@ -15589,8 +15600,8 @@ function App() {
                   <thead>
                     <tr style={{ color: "#8A9099", fontSize: "0.62rem" }}>
                       <th className="text-left font-bold">Mitarbeiter</th>
-                      {pruefung.map((p, w) => (
-                        <th key={w} className="font-bold" style={{ whiteSpace: "nowrap", padding: "0 2px" }}>Woche {w + 1}<br /><span style={{ fontWeight: 600 }}>Nacht: {p.nachtGewerk ? gewerkText[p.nachtGewerk] : "–"}</span></th>
+                      {Array.from({ length: v.wochen }, (_, w) => (
+                        <th key={w} className="font-bold" style={{ whiteSpace: "nowrap", padding: "0 2px" }}>Woche {w + 1}{gleicherTakt && <><br /><span style={{ fontWeight: 600 }}>Nacht: {pruefung[w] && pruefung[w].nachtGewerk ? gewerkText[pruefung[w].nachtGewerk] : "–"}</span></>}</th>
                       ))}
                       <th></th>
                     </tr>
@@ -15618,24 +15629,38 @@ function App() {
                             <td key={w}>
                               <select data-vorlage-zelle={`${i}-${w}`} aria-label={`${z.name || gewerkText[z.gewerk]}, Woche ${w + 1}`} value={c}
                                 onChange={(ev) => zeileAendern(i, { werte: z.werte.map((x, k) => (k === w ? ev.target.value : x)) })}
-                                className="rounded font-black" style={{ width: "86px", height: "26px", padding: "0 2px", fontSize: "0.68rem", textAlign: "center", textAlignLast: "center", cursor: "pointer", appearance: "none", WebkitAppearance: "none", backgroundImage: "none", fontWeight: c === "T" ? 500 : 800, ...farbe(CODE_WERT[c]) }}>
+                                className="rounded font-black" style={{ width: schmal ? "73px" : "86px", height: "26px", padding: "0 2px", fontSize: schmal ? "0.62rem" : "0.68rem", textAlign: "center", textAlignLast: "center", cursor: "pointer", appearance: "none", WebkitAppearance: "none", backgroundImage: "none", fontWeight: c === "T" ? 500 : 800, ...farbe(CODE_WERT[c]) }}>
                                 {CODES.map((code) => <option key={code} value={code} style={{ backgroundColor: "white", color: "#22262B" }}>{CODE_TEXT[code]}</option>)}
                               </select>
                             </td>
                           ))}
+                          {z.werte.length < v.wochen && <td colSpan={v.wochen - z.werte.length} style={{ color: "#B6BDC4", fontSize: "0.62rem", paddingLeft: "6px" }}>beginnt nach {z.werte.length} Wochen wieder vorn</td>}
                           <td><button onClick={() => setV({ ...v, zeilen: v.zeilen.filter((_, k) => k !== i) })} disabled={v.zeilen.length <= 1} aria-label={`Zeile ${i + 1} entfernen`} title="Zeile entfernen" className="rounded px-1" style={{ color: "#8A9099" }}>✕</button></td>
                         </tr>
                       );
                     })}
                     <tr data-vorlage-pruefung>
                       <td className="font-bold" style={{ color: "#5B6572" }}>Prüfung</td>
-                      {pruefung.map((p, w) => (
+                      {gleicherTakt ? pruefung.map((p, w) => (
                         <td key={w} data-vorlage-woche-ok={p.verstoesse.length ? "0" : "1"} style={{ verticalAlign: "top" }}>
                           <span className="inline-block rounded font-bold" style={{ width: "86px", padding: "2px 3px", fontSize: "0.62rem", lineHeight: 1.25, textAlign: "center", ...(p.verstoesse.length ? { backgroundColor: "#FBE9E7", color: "#B23A34" } : { backgroundColor: "#EEF6F0", color: "#1F5E33" }) }}>
                             {p.verstoesse.length ? p.verstoesse.join(", ") : "passt"}
                           </span>
                         </td>
-                      ))}
+                      )) : (() => {
+                        // Verschiedene Takte: Die Spalten sind keine gemeinsamen Wochen mehr. Geprüft wird
+                        // der ganze Umlauf, bis beide Gewerke wieder wie am Anfang stehen (12 und 10 → 60 Wochen).
+                        const erste = pruefung.findIndex((p) => p.verstoesse.length);
+                        return (
+                          <td colSpan={v.wochen} data-vorlage-umlauf={vorlageFehler ? "0" : "1"}>
+                            <span className="inline-block rounded font-bold" style={{ padding: "3px 10px", fontSize: "0.68rem", ...(vorlageFehler ? { backgroundColor: "#FBE9E7", color: "#B23A34" } : { backgroundColor: "#EEF6F0", color: "#1F5E33" }) }}>
+                              {vorlageFehler
+                                ? `${vorlageFehler} von ${pruefung.length} Wochen des Umlaufs verstoßen gegen die Regel – zuerst Woche ${erste + 1}: ${pruefung[erste].verstoesse.join(", ")}`
+                                : `passt in allen ${pruefung.length} Wochen des Umlaufs (Mechaniker ${v.takt.mech} Wochen, Elektriker ${v.takt.elek} Wochen)`}
+                            </span>
+                          </td>
+                        );
+                      })()}
                       <td></td>
                     </tr>
                   </tbody>
@@ -15675,7 +15700,7 @@ function App() {
                   </span>
                 )}
               </div>
-              {vorlageFehler > 0 && <div data-vorlage-warnung className="rounded p-2 mb-2 text-xs" style={{ backgroundColor: "#FDF0D5", color: "#9A5B00" }}>Die Vorlage selbst verstößt in {vorlageFehler} von {v.wochen} Wochen gegen die Regel (rote Felder in der Prüfzeile). Eintragen geht trotzdem – die Lücken stehen dann auch im Plan.</div>}
+              {vorlageFehler > 0 && <div data-vorlage-warnung className="rounded p-2 mb-2 text-xs" style={{ backgroundColor: "#FDF0D5", color: "#9A5B00" }}>Die Vorlage selbst verstößt in {vorlageFehler} von {pruefung.length} Wochen gegen die Regel (rot in der Prüfzeile). Eintragen geht trotzdem – die Lücken stehen dann auch im Plan.</div>}
               {!plan && <div className="rounded p-2 text-xs" style={{ backgroundColor: "#FDF0D5", color: "#9A5B00" }}>Bitte oben den Montag eintragen, an dem Woche 1 der Vorlage beginnt.</div>}
               {dlg.fertig && (
                 <div data-vorlage-fertig className="rounded-lg p-3 mb-2 text-sm" style={{ backgroundColor: "#EEF6F0", border: "1px solid #BFD9C7", color: "#1F5E33" }}>
