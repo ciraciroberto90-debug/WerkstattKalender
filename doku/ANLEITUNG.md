@@ -50,7 +50,10 @@ Es bündelt die tägliche Werkstattorganisation an einem Ort:
   Früh + WE = Früh mit Bereitschaft Sa/So, Spät, Spät mit B, Nacht), Takt kürzer
   oder länger, Zeilen dazu oder weg. **Eine Zeile ohne Mitarbeiter** (z. B. die
   fünfte Elektriker-Stelle) trägt nichts ein – ihre Schichten meldet die Vorschau
-  als „offen“. „Als Text ansehen / einfügen …“ zeigt die Vorlage als Text
+  als „offen“. **Azubis und Mitarbeiter ohne Gewerk** stehen in jeder Zeile unter
+  „Azubis und weitere“ zur Wahl und zählen dann mit dem Gewerk der Zeile (seit
+  15.12.: ein Azubi, der schon als fünfter Elektriker mitläuft, braucht keine
+  andere Rolle in den Einstellungen). „Als Text ansehen / einfügen …“ zeigt die Vorlage als Text
   (`Name (Mechaniker): F B N T T FW S T T T`) und übernimmt einen eingefügten
   Text. „Vorlage speichern“ legt sie in die gemeinsamen Daten.
   Teil 2 „In den Plan eintragen“: Zeitraum wählen, die Vorschau zeigt je Woche die
@@ -61,7 +64,10 @@ Es bündelt die tägliche Werkstattorganisation an einem Ort:
   **Von Hand Geplantes bleibt immer**: Hat jemand in einer Woche auch nur einen
   Tag von Hand (Urlaub, Tausch, Vertretung), bleibt seine ganze Woche unberührt.
   Geändert werden nur leere Tage und Einträge, die das Cockpit selbst
-  fortgeschrieben hat; Feiertage bleiben frei. **Urlaubsvertretung**: Tritt
+  fortgeschrieben hat; Feiertage bleiben frei. **Wer nicht in der Vorlage steht**,
+  verliert beim Eintragen seine fortgeschriebenen Schichten und Bereitschaften
+  (die Vorschau zeigt „→ Tag, nicht in der Vorlage“); was von Hand eingetragen
+  ist, bleibt auch bei ihm. **Urlaubsvertretung**: Tritt
   jemand seine Schicht wegen Urlaub nicht an und steht ein Kollege desselben
   Gewerks schon auf genau dieser Schicht, bleibt dessen Woche ebenfalls stehen.
   Wochen, die gegen die Regel verstoßen, tragen im Wochenkopf ein gelbes Feld mit

@@ -100,12 +100,24 @@ export function vorlageVorschlag(team, start) {
   });
   return { start: gueltigesDatum(start) ? montagKey(start) : "", wochen: 10, zeilen };
 }
-// Gewerk einer Zeile: das des Mitarbeiters im Team, sonst das an der Zeile gespeicherte.
-const gewerkVon = (zeile, rolleVon) => (zeile.name && rolleVon.get(zeile.name)) || zeile.gewerk;
+// Gewerk einer Zeile: Mechaniker und Elektriker behalten ihr eigenes; wer sonst in der
+// Zeile steht (ein Azubi, der schon mitläuft), zählt mit dem Gewerk der Zeile.
+const gewerkVon = (zeile, rolleVon) => { const r = zeile.name ? rolleVon.get(zeile.name) : ""; return r === "mech" || r === "elek" ? r : zeile.gewerk; };
+/* Das Team so, wie es die Regel sehen soll (Roberto 15.12.: „Ich möchte, dass Xaver ab
+   März mit einfließt in den Schichtplan für den Elektriker" - Xaver steht im Team noch
+   als Azubi). Wer in der Vorlage in einer Elektriker-Zeile steht, zählt für die Regel
+   als Elektriker, ohne dass jemand seine Rolle in den Einstellungen umstellen muss. */
+export function teamMitVorlage(team, v) {
+  if (!v) return team || [];
+  const gewerk = new Map();
+  v.zeilen.forEach((z) => { if (z.name && !gewerk.has(z.name)) gewerk.set(z.name, z.gewerk); });
+  return (team || []).map((m) => (!istStamm(m) && gewerk.has(m.name) ? { ...m, rolle: gewerk.get(m.name) } : m));
+}
 
 /* Text-Format - dasselbe, das die Vorlage-Seite mit „Als Text kopieren" ausgibt:
      Name (Mechaniker): B N T T FW S T T T F
-   Unbekannte Namen (z. B. „Elektriker 5") werden zu einer Zeile ohne Mitarbeiter. */
+   Unbekannte Namen (z. B. „Elektriker 5") werden zu einer Zeile ohne Mitarbeiter;
+   ein Azubi aus dem Team bleibt mit Namen stehen und bekommt das Gewerk aus der Klammer. */
 export function vorlageAlsText(v) {
   const zaehler = { mech: 0, elek: 0 };
   const zeilen = [`Schichtplan-Vorlage, Takt ${v.wochen} Wochen` + (v.start ? `, Woche 1 ab ${v.start}` : "")];
@@ -119,8 +131,8 @@ export function vorlageAusText(text, team, start) {
   String(text || "").split(/\r?\n/).forEach((roh) => {
     const m = /^\s*(.+?)\s*(?:\((Mechaniker|Elektriker)\))?\s*:\s*((?:FW|[TFSBN])(?:[\s,;]+(?:FW|[TFSBN]))*)\s*$/.exec(roh);
     if (!m) return;
-    const bekannt = istStamm({ rolle: rolleVon.get(m[1]) });
-    const gewerk = bekannt ? rolleVon.get(m[1]) : m[2] === "Elektriker" || /^Elektriker\b/.test(m[1]) ? "elek" : "mech";
+    const bekannt = rolleVon.has(m[1]);
+    const gewerk = istStamm({ rolle: rolleVon.get(m[1]) }) ? rolleVon.get(m[1]) : m[2] === "Elektriker" || /^Elektriker\b/.test(m[1]) ? "elek" : "mech";
     zeilen.push({ name: bekannt ? m[1] : "", gewerk, werte: m[3].split(/[\s,;]+/) });
   });
   if (!zeilen.length) return null;
@@ -224,7 +236,8 @@ export function wocheVerstossText(woche) {
    abweicht und bleibt, welche Schichten offen sind (Zeile ohne Mitarbeiter),
    und die Verstöße vorher/nachher. Geändert wird hier nichts - das Eintragen
    macht die Oberfläche mit EINEM Speichern. */
-export function nachVorlagePlanen(entries, team, v, { von, bis, heute, feiertage }) {
+export function nachVorlagePlanen(entries, teamRoh, v, { von, bis, heute, feiertage }) {
+  const team = teamMitVorlage(teamRoh, v); // ein Azubi in einer Elektriker-Zeile zählt als Elektriker
   const index = schichtIndex(entries);
   const imTeam = new Map((team || []).map((m) => [m.name, m]));
   const rolleVon = new Map((team || []).map((m) => [m.name, m.rolle]));
@@ -287,6 +300,18 @@ export function nachVorlagePlanen(entries, team, v, { von, bis, heute, feiertage
       standNach.set(p.name, w.arbeitstage.length ? soll : p.stand);
       aenderungen.push({ person: p.name, rolle: p.rolle, von: p.stand, nach: soll, code, neu, weg, nurTage: p.stand === soll });
     });
+    // Wer NICHT in der Vorlage steht, hat keine fortgeschriebenen Schichten (Roberto 15.12.:
+    // „mir einmal zu zeigen, wie der Schichtplan aussieht, ohne mich" - das Fortschreiben vom
+    // 06.11. hatte ihn selbst für 2027 mit acht Schichtwochen eingetragen). Entfernt werden
+    // nur Einträge mit Fortschreib-Marke und nur Schichten/Bereitschaft; von Hand bleibt.
+    w.personen.forEach((p) => {
+      if (gesehen.has(p.name) || p.hand) return;
+      const weg = p.proTag.filter((t) => t.eintrag && WECHSELSCHICHTEN.includes(t.wert)).map((t) => t.eintrag.id);
+      [5, 6].forEach((i) => { const e = index.tag.get(p.name + "|" + tagKey(addDays(mo, i))) || null; if (e && e.fortgeschrieben && e.wert === "Bereits.") weg.push(e.id); });
+      if (!weg.length) return;
+      standNach.set(p.name, "");
+      aenderungen.push({ person: p.name, rolle: p.rolle, von: p.stand, nach: "", code: "T", neu: [], weg, nurTage: p.stand === "", ohneZeile: true });
+    });
     const vorher = regelVerstoesse(w.personen);
     const nachher = regelVerstoesse(w.personen.map((p) => ({ rolle: p.rolle, stand: standNach.get(p.name) })));
     summen.wochen++;
@@ -310,4 +335,4 @@ export function planAnwenden(entries, wochen) {
 }
 
 // Test-Zugang (harte-120): die reine Rechenlogik direkt messbar machen
-if (typeof window !== "undefined") window.__wkVorlageTest = { vorlageNormal, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, taktWoche, regelVerstoesse, vorlagePruefen, schichtIndex, wocheLesen, nachVorlagePlanen, planAnwenden };
+if (typeof window !== "undefined") window.__wkVorlageTest = { teamMitVorlage, vorlageNormal, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, taktWoche, regelVerstoesse, vorlagePruefen, schichtIndex, wocheLesen, nachVorlagePlanen, planAnwenden };

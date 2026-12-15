@@ -7,7 +7,7 @@ import { LOGO_GRUPPE, LOGO_SCHEURICH, LOGO_SOENDGEN } from "./logos.js";
 import { leseArbeitsmappe, findeKopfbereich, erkenneSpalten, leseOeeZeilen, leseOeeSchichten } from "./xlsx.js";
 import * as eingangsordner from "./eingangsordner.js";
 import { pruefeUmschaltDatei } from "./server-client.js";
-import { VORLAGE_KATEGORIE, WECHSELSCHICHTEN, CODES, CODE_WERT, CODE_TEXT, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, vorlagePruefen, schichtIndex, wocheLesen, wocheVerstossText, nachVorlagePlanen, planAnwenden } from "./schichtvorlage.js";
+import { VORLAGE_KATEGORIE, WECHSELSCHICHTEN, CODES, CODE_WERT, CODE_TEXT, vorlageAusEintraegen, vorlageEintrag, vorlageVorschlag, vorlageAlsText, vorlageAusText, vorlagePruefen, teamMitVorlage, schichtIndex, wocheLesen, wocheVerstossText, nachVorlagePlanen, planAnwenden } from "./schichtvorlage.js";
 import { useTickets, TicketAnsicht } from "./tickets.jsx";
 import { Morgenrunde } from "./morgenrunde.jsx";
 
@@ -15191,13 +15191,15 @@ function App() {
         // schon geplant ist (mindestens eine Wechselschicht in der Woche); ein leeres Jahr
         // 2028 soll nicht gelb leuchten. Nur für Leute, die den Plan auch ändern dürfen.
         const besetzungsLuecken = new Map();
-        if (!readerMode && team.some((m) => m.rolle === "elek") && team.some((m) => m.rolle === "mech")) {
+        // Wer in der gespeicherten Vorlage in einer Elektriker-Zeile steht (Xaver, noch Azubi), zählt hier als Elektriker.
+        const teamRegel = teamMitVorlage(team, vorlageAusEintraegen(entries));
+        if (!readerMode && teamRegel.some((m) => m.rolle === "elek") && teamRegel.some((m) => m.rolle === "mech")) {
           const dm = montagVon(todayKey);
           const diesMontag = dateKey(dm.getFullYear(), dm.getMonth(), dm.getDate());
           const idx = schichtIndex(entries);
           kwSegmente.forEach((s) => {
             if (s.montag < diesMontag) return;
-            const w = wocheLesen(idx, team, new Date(s.montag + "T00:00:00"), feiertage);
+            const w = wocheLesen(idx, teamRegel, new Date(s.montag + "T00:00:00"), feiertage);
             if (!w.arbeitstage.length || !w.personen.some((p) => WECHSELSCHICHTEN.includes(p.stand))) return;
             const text = wocheVerstossText(w);
             if (text) besetzungsLuecken.set(s.montag, text);
@@ -15561,7 +15563,7 @@ function App() {
                   <div className="text-xs mt-1" style={{ color: "#5B6572", maxWidth: "860px" }}>
                     Die Vorlage legt fest, wer in welcher Woche des Takts welche Schicht hat; nach der letzten Woche beginnt der Takt wieder vorn.
                     Regel je Woche: <strong>Früh mit einem Elektriker und einem Mechaniker, eine Nacht, Spät aus demselben Gewerk wie die Nacht, Spät mit B aus dem anderen</strong> – alle anderen Tagschicht.
-                    <strong> Von Hand Geplantes bleibt immer</strong>, Feiertage bleiben frei.
+                    <strong> Von Hand Geplantes bleibt immer</strong>, Feiertage bleiben frei. Wer nicht in der Vorlage steht, verliert seine fortgeschriebenen Schichten.
                   </div>
                 </div>
                 <button onClick={() => setVorlageDlg(null)} aria-label="Schließen" className="rounded p-1" style={{ color: "#8A9099" }}><X size={18} /></button>
@@ -15595,7 +15597,10 @@ function App() {
                   </thead>
                   <tbody>
                     {v.zeilen.map((z, i) => {
-                      const auswahl = team.filter((m) => m.rolle === z.gewerk && (m.name === z.name || !vergeben.has(m.name))).map((m) => m.name);
+                      const frei = (m) => m.name === z.name || !vergeben.has(m.name);
+                      const auswahl = team.filter((m) => m.rolle === z.gewerk && frei(m)).map((m) => m.name);
+                      // Azubis und alle ohne Gewerk dürfen in jede Zeile - sie zählen dann mit dem Gewerk der Zeile.
+                      const weitere = team.filter((m) => m.rolle !== "mech" && m.rolle !== "elek" && frei(m)).map((m) => m.name);
                       const fremd = z.name && !imTeam.has(z.name);
                       return (
                         <tr key={i} data-vorlage-zeile={z.name || `leer-${z.gewerk}`}>
@@ -15606,6 +15611,7 @@ function App() {
                               <option value="">– {gewerkText[z.gewerk]}, nicht besetzt –</option>
                               {fremd && <option value={z.name}>{z.name} (nicht mehr im Team)</option>}
                               {auswahl.map((n) => <option key={n} value={n}>{n}</option>)}
+                              {weitere.length > 0 && <optgroup label={`Azubis und weitere (zählen hier als ${gewerkText[z.gewerk]})`}>{weitere.map((n) => <option key={n} value={n}>{n}</option>)}</optgroup>}
                             </select>
                           </td>
                           {z.werte.map((c, w) => (
@@ -15705,6 +15711,7 @@ function App() {
                                   <span key={a.person} data-vorlage-aenderung={`${a.person}|${standText(a.von)}|${a.code}`} className="inline-flex items-center gap-1" style={{ whiteSpace: "nowrap" }}>
                                     <strong>{a.person}</strong>
                                     {a.nurTage ? <>{chip(a.nach, CODE_TEXT[a.code])}<span style={{ color: "#8A9099" }}>einzelne Tage angeglichen</span></> : <>{chip(a.von === "abwesend" ? "" : a.von, standText(a.von))}<span style={{ color: "#8A9099" }}>→</span>{chip(a.nach, CODE_TEXT[a.code])}</>}
+                                    {a.ohneZeile && <span style={{ color: "#9A5B00" }}>nicht in der Vorlage</span>}
                                   </span>
                                 ))}
                               </div>

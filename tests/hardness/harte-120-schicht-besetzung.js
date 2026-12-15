@@ -19,7 +19,8 @@
 //   KW1 04.01. M Eins Nacht (Marke), M Drei Spät (Marke, passt), E Eins Urlaub von Hand,
 //              E Zwei Früh (Marke) = Urlaubsvertretung für E Eins; 06.01. Feiertag
 //   KW2 11.01. leer
-//   KW3 18.01. genau nach Vorlage (Marke), aber M Zwei mit Bereitschaft Sa/So (Marke) zu viel
+//   KW3 18.01. genau nach Vorlage (Marke), aber M Zwei mit Bereitschaft Sa/So (Marke) zu viel;
+//              außerdem der Leiter mit Früh (Marke) - er steht NICHT in der Vorlage
 //   KW4 25.01. M Zwei Früh von Hand, M Drei ein Urlaubstag von Hand, M Eins Spät (Marke)
 //   KW5 01.02. leer  (wird im Test ABGEWÄHLT)
 //
@@ -45,6 +46,14 @@
 //       mit je 5 Leuten erfüllt die Regel in allen zehn Wochen.
 //  (D)  Mit gemeinsamer Datei: Vorlage und neue Einträge stehen in der Datei,
 //       Gelöschtes ist weg und trägt einen Lösch-Vermerk.
+//  (X)  Roberto 15.12.: „Ich möchte, dass Xaver ab März mit einfließt in den Schichtplan
+//       für den Elektriker" (Xaver ist im Team noch Azubi) und „zeigen, wie der Schichtplan
+//       aussieht, ohne mich" (das alte Fortschreiben hatte ihn selbst eingetragen):
+//       - ein Azubi lässt sich in die Elektriker-Zeile wählen und zählt dann als Elektriker
+//         (die offene Früh in KW2 ist besetzt, „Früh: kein Elektriker" verschwindet);
+//       - wer nicht in der Vorlage steht, verliert seine fortgeschriebenen Schichten
+//         (Leiter KW3: Früh → Tag, „nicht in der Vorlage").
+//       Rot-Nachweis dafür: gegen app-vor-rollout-95-xaver.html (Stand a8c82ef, 1.299.860 Bytes).
 //  (E)  Keine Skriptfehler.
 //
 // Rot-Nachweis: Gegen den Bau davor (C:\Users\rciraci\BTA-Werkzeuge\rot-nachweis\
@@ -91,6 +100,7 @@ const aufbau = ({ mitDatei }) => {
   // KW3: genau nach Vorlage, nur das Wochenende von M Zwei ist zu viel
   woche("2027-01-18", M1, S, true); woche("2027-01-18", M2, F, true); woche("2027-01-18", M3, N, true); woche("2027-01-18", E1, B, true); woche("2027-01-18", E2, F, true);
   woche("2027-01-18", M2, "Bereits.", true, [5, 6]);
+  woche("2027-01-18", "Leiter", F, true); // steht nicht in der Vorlage - seine fortgeschriebene Früh muss weg
   // KW4: von Hand Geplantes und ein fortgeschriebener Rest
   woche("2027-01-25", M2, F, false); woche("2027-01-25", M3, "Urlaub", false, [2]); woche("2027-01-25", M1, S, true);
   localStorage.setItem("werkstatt-kalender-benutzer", "Chef");
@@ -191,6 +201,23 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
   ok("(B3) Zelle ändern (M Eins, Woche 1 → Tag) macht Woche 1 rot ‚Früh: kein Mechaniker', zurückstellen wieder grün",
     /^0:.*Früh: kein Mechaniker/.test(pruef2[0] || "") && pruef3.join("|") === pruef1.join("|"), (pruef2[0] || "") + " → " + (pruef3[0] || ""));
 
+  const leerZeile = p.locator("[data-vorlage-raster] tbody tr").nth(5).locator("select").first();
+  const wahl = await leerZeile.locator("option").evaluateAll((els) => els.map((e) => e.value)).catch(() => []);
+  await leerZeile.selectOption("Azubi Eins").catch(() => {});
+  await p.waitForTimeout(300);
+  const mitAzubi = await p.evaluate(() => {
+    const tr = document.querySelector('[data-vorlage-plan-woche="2027-01-11"]');
+    return { zeile: [...document.querySelectorAll("[data-vorlage-zeile]")].map((e) => e.getAttribute("data-vorlage-zeile"))[5],
+      aend: tr ? [...tr.querySelectorAll("[data-vorlage-aenderung]")].map((a) => a.getAttribute("data-vorlage-aenderung")).join(";") : "",
+      text: tr ? tr.innerText.replace(/\s+/g, " ") : "",
+      pruef: [...document.querySelectorAll("[data-vorlage-pruefung] td[data-vorlage-woche-ok]")].map((e) => e.getAttribute("data-vorlage-woche-ok")).join("") };
+  });
+  await leerZeile.selectOption("").catch(() => {});
+  await p.waitForTimeout(300);
+  ok("(X) Die Elektriker-Zeile ohne Mitarbeiter bietet Azubi und Leiter an (nicht die Mechaniker); mit ‚Azubi Eins' gewählt: KW2 bekommt ‚Azubi Eins Tag → Früh', nichts mehr offen, ‚Früh: kein Elektriker' ist weg, Prüfzeile bleibt viermal grün",
+    wahl.includes("Azubi Eins") && wahl.includes("Leiter") && !wahl.includes("M Eins") && !wahl.includes("E Eins") && mitAzubi.zeile === "Azubi Eins" && /Azubi Eins\|Tagschicht\|F/.test(mitAzubi.aend) && !/offen:/.test(mitAzubi.text) && !/kein Elektriker/.test(mitAzubi.text) && mitAzubi.pruef === "1111",
+    JSON.stringify(wahl) + " · " + JSON.stringify(mitAzubi).slice(0, 260));
+
   const planZeilen = async () => p.locator("[data-vorlage-plan-woche]").evaluateAll((els) => els.map((e) => ({
     montag: e.getAttribute("data-vorlage-plan-woche"), aktiv: e.getAttribute("data-vorlage-aktiv"),
     aend: [...e.querySelectorAll("[data-vorlage-aenderung]")].map((a) => a.getAttribute("data-vorlage-aenderung")),
@@ -203,9 +230,9 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
   ok("(B4) KW1: M Eins Nacht → Früh, M Zwei Tag → Nacht; E Eins bleibt von Hand (Urlaub); E Zwei bleibt als Vertretung auf Früh; danach ‚Spät mit B fehlt'",
     zw("2027-01-04").aend.join(";") === "M Eins|Nacht|F;M Zwei|Tagschicht|N" && zw("2027-01-04").hand.join() === "E Eins" && zw("2027-01-04").vertr.join() === "E Zwei"
     && /E Zwei Früh als Vertretung für E Eins/.test(zw("2027-01-04").text) && /Spät mit B fehlt$/.test(zw("2027-01-04").text), JSON.stringify(zw("2027-01-04")).slice(0, 330));
-  ok("(B5) KW2: vier Änderungen und ‚offen: Früh (Elektriker)'; KW3: nur M Zwei (Wochenende); KW4: M Eins Spät → Tag, E Eins → Früh + WE, E Zwei → Nacht, von Hand bleiben M Zwei und M Drei",
+  ok("(B5) KW2: vier Änderungen und ‚offen: Früh (Elektriker)'; KW3: M Zwei (Wochenende) und (X) Leiter Früh → Tag ‚nicht in der Vorlage'; KW4: M Eins Spät → Tag, E Eins → Früh + WE, E Zwei → Nacht, von Hand bleiben M Zwei und M Drei",
     zw("2027-01-11").aend.join(";") === "M Eins|Tagschicht|B;M Zwei|Tagschicht|FW;E Eins|Tagschicht|N;E Zwei|Tagschicht|S" && /offen: Früh \(Elektriker\)/.test(zw("2027-01-11").text) && /Früh: kein Elektriker/.test(zw("2027-01-11").text)
-    && zw("2027-01-18").aend.join(";") === "M Zwei|Früh|F" && /einzelne Tage angeglichen/.test(zw("2027-01-18").text)
+    && zw("2027-01-18").aend.join(";") === "M Zwei|Früh|F;Leiter|Früh|T" && /einzelne Tage angeglichen/.test(zw("2027-01-18").text) && /Leiter Früh → Tag nicht in der Vorlage/.test(zw("2027-01-18").text)
     && zw("2027-01-25").aend.join(";") === "M Eins|Spät|T;E Eins|Tagschicht|FW;E Zwei|Tagschicht|N" && zw("2027-01-25").hand.join() === "M Zwei,M Drei" && /offen: Spät \(Elektriker\)/.test(zw("2027-01-25").text),
     JSON.stringify(z.map((x) => [x.montag, x.aend, x.hand])).slice(0, 420));
   const summe = (await p.locator("[data-vorlage-summe]").innerText().catch(() => "")).replace(/\s+/g, " ");
@@ -216,8 +243,8 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
   await p.locator("[data-vorlage-eintragen]").click().catch(() => {});
   await p.waitForTimeout(900);
   const fertig = (await p.locator("[data-vorlage-fertig]").innerText().catch(() => "")).replace(/\s+/g, " ");
-  ok("(B6) Summe: 5 Wochen, 15 Änderungen in 5 Wochen, 2 Schichten offen; KW5 abgewählt → ‚10 Änderungen in 4 Wochen eintragen'; Fertig-Meldung",
-    /5 Wochen: 15 Änderungen in 5 Wochen/.test(summe) && /2 Schichten offen/.test(summe) && z.length === 5 && knopfText === "10 Änderungen in 4 Wochen eintragen" && /10 Änderungen in 4 Wochen eingetragen/.test(fertig), summe + " · " + knopfText);
+  ok("(B6) Summe: 5 Wochen, 16 Änderungen in 5 Wochen, 2 Schichten offen; KW5 abgewählt → ‚11 Änderungen in 4 Wochen eintragen'; Fertig-Meldung",
+    /5 Wochen: 16 Änderungen in 5 Wochen/.test(summe) && /2 Schichten offen/.test(summe) && z.length === 5 && knopfText === "11 Änderungen in 4 Wochen eintragen" && /11 Änderungen in 4 Wochen eingetragen/.test(fertig), summe + " · " + knopfText);
 
   const danachAlle = await alle();
   const nachher = danachAlle.filter((e) => e.category === "SCHICHT");
@@ -232,6 +259,8 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
   ok("(B7) KW3: Bereitschaft Sa/So von M Zwei gelöscht, Früh bleibt; KW4: M Eins ohne Eintrag, E Eins Früh + Bereitschaft; abgewählte KW5 unberührt",
     von(nachher, "M Zwei", kw3) === "Früh,Früh,Früh,Früh,Früh,-,-" && von(nachher, "M Eins", kw4) === "-,-,-,-,-,-,-" && von(nachher, "E Eins", kw4) === "Früh*,Früh*,Früh*,Früh*,Früh*,Bereits.*,Bereits.*" && von(nachher, "M Eins", kw5) === "-,-,-,-,-",
     [von(nachher, "M Zwei", kw3), von(nachher, "M Eins", kw4), von(nachher, "E Eins", kw4)].join(" | "));
+  ok("(X) Gespeichert: die fortgeschriebene Früh des Leiters in KW3 ist gelöscht (er steht nicht in der Vorlage); der Azubi hat keinen Eintrag bekommen (Zeile wieder ohne Mitarbeiter)",
+    von(vorher, "Leiter", kw3.slice(0, 5)) === "Früh,Früh,Früh,Früh,Früh" && von(nachher, "Leiter", kw3.slice(0, 5)) === "-,-,-,-,-" && !nachher.some((e) => e.name === "Azubi Eins"), von(nachher, "Leiter", kw3.slice(0, 5)));
   const ids = danachAlle.map((e) => e.id);
   ok("(B8) Von Hand Geplantes unverändert (E Eins Urlaub, M Zwei Früh KW4, M Drei Urlaubstag); Vertretung E Zwei KW1 Früh steht noch; keine doppelten Ids",
     handBild(nachher.filter((e) => !e.vorlage)) === handBild(vorher) && von(nachher, "E Zwei", kw1) === "Früh,Früh,-,Früh,Früh" && von(nachher, "E Eins", kw1) === "Urlaub,Urlaub,-,Urlaub,Urlaub"
@@ -265,13 +294,23 @@ const tageAb = (montag, n) => Array.from({ length: n }, (_, i) => { const d = ne
     const zweit = M.nachVorlagePlanen(M.planAnwenden(start, erst.wochen), team, v, opt);
     const zurueck = M.vorlageAusText(M.vorlageAlsText(v), team, "");
     const zehn = Array.from({ length: 5 }, (_, i) => ({ name: "M" + i, rolle: "mech" })).concat(Array.from({ length: 5 }, (_, i) => ({ name: "E" + i, rolle: "elek" })));
-    return { erst: erst.summen, zweit: zweit.summen, gleich: JSON.stringify(zurueck) === JSON.stringify(v), takt: [M.taktWoche(v, "2027-01-04"), M.taktWoche(v, "2027-02-01"), M.taktWoche(v, "2026-12-28")].join(","),
+    // (X) Azubi in der Elektriker-Zeile
+    const v2 = M.vorlageAusText(text.replace("Elektriker 3 (Elektriker)", "Azubi Eins (Elektriker)"), team, "2027-01-04");
+    const mit = M.nachVorlagePlanen(start, team, v2, opt);
+    const mitZweit = M.nachVorlagePlanen(M.planAnwenden(start, mit.wochen), team, v2, opt);
+    const rolle = (vv, name) => (M.teamMitVorlage ? M.teamMitVorlage(team, vv).find((t) => t.name === name).rolle : "fehlt");
+    const azubi = { zeile: v2.zeilen[5].name + "/" + v2.zeilen[5].gewerk, offen: mit.summen.offeneSchichten, kw2: mit.wochen[1].nachher.join("·") || "passt",
+      kw2Azubi: mit.wochen[1].aenderungen.filter((a) => a.person === "Azubi Eins").map((a) => a.rolle + ":" + a.nach).join(),
+      rolle: rolle(v2, "Azubi Eins"), rolleOhne: rolle(v, "Azubi Eins"), leiter: rolle(v2, "Leiter"), zweit: mitZweit.summen.aenderungen, verletzt: mit.summen.verletztNachher };
+    return { azubi, erst: erst.summen, zweit: zweit.summen, gleich: JSON.stringify(zurueck) === JSON.stringify(v), takt: [M.taktWoche(v, "2027-01-04"), M.taktWoche(v, "2027-02-01"), M.taktWoche(v, "2026-12-28")].join(","),
       grundtakt: M.vorlagePruefen(M.vorlageVorschlag(zehn, "2027-01-04"), zehn).map((x) => x.verstoesse.length).join("") };
   }, { start: vorher, text: VORLAGE_TEXT });
   ok("(R) Alles anwenden und noch einmal rechnen: 0 Änderungen; offen bleiben dieselben 2 Schichten",
-    !!direkt && direkt.erst.aenderungen === 15 && direkt.erst.offeneSchichten === 2 && direkt.zweit.aenderungen === 0 && direkt.zweit.neu === 0 && direkt.zweit.weg === 0 && direkt.zweit.offeneSchichten === 2, JSON.stringify(direkt && [direkt.erst, direkt.zweit]));
+    !!direkt && direkt.erst.aenderungen === 16 && direkt.erst.offeneSchichten === 2 && direkt.zweit.aenderungen === 0 && direkt.zweit.neu === 0 && direkt.zweit.weg === 0 && direkt.zweit.offeneSchichten === 2, JSON.stringify(direkt && [direkt.erst, direkt.zweit]));
   ok("(R) Text hin und zurück ergibt dieselbe Vorlage; Takt-Woche: 04.01. = 1, 01.02. = 1, 28.12.2026 = 4; der 10-Wochen-Takt mit je 5 Leuten erfüllt die Regel in allen zehn Wochen",
     !!direkt && direkt.gleich === true && direkt.takt === "0,0,3" && direkt.grundtakt === "0000000000", JSON.stringify(direkt && [direkt.gleich, direkt.takt, direkt.grundtakt]));
+  ok("(X) Rechenlogik: ‚Azubi Eins (Elektriker)' im Text bleibt mit Namen in der Elektriker-Zeile und zählt als Elektriker (nur mit dieser Vorlage; der Leiter bleibt ohne Gewerk); 0 Schichten offen, KW2 passt; zweiter Lauf 0 Änderungen",
+    !!direkt && !!direkt.azubi && direkt.azubi.zeile === "Azubi Eins/elek" && direkt.azubi.rolle === "elek" && direkt.azubi.rolleOhne === "azubi" && direkt.azubi.leiter === "" && direkt.azubi.offen === 0 && direkt.azubi.kw2 === "passt" && direkt.azubi.kw2Azubi === "elek:Früh" && direkt.azubi.zweit === 0, JSON.stringify(direkt && direkt.azubi));
   ok("(E) Keine Skriptfehler (ohne gemeinsame Datei)", fehler.length === 0, fehler.join(" | "));
   await ctx.close();
 
